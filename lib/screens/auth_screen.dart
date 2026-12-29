@@ -2,8 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Combined Login and Sign Up screen backed by Firebase Authentication
-/// and Cloud Firestore (`users` collection).
+import '../widgets/glass_surface.dart';
+
+/// Combined Login and Sign Up screen with iOS-style translucent Liquid Glass
+/// styling backed by Firebase Authentication and Cloud Firestore (`users`).
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
 
@@ -124,59 +126,60 @@ class _AuthScreenState extends State<AuthScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(20),
+      body: GlassBackground(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: GlassContainer(
+                        borderRadius: 24,
+                        blurSigma: 20,
+                        padding: const EdgeInsets.all(18),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.78),
+                            const Color(0xFFC7D2FE).withValues(alpha: 0.45),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.chat_bubble_rounded,
+                          size: 38,
+                          color: colorScheme.primary,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.chat_bubble_rounded,
-                        size: 38,
-                        color: colorScheme.primary,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'QuickChat',
+                      textAlign: TextAlign.center,
+                      style: textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFF1E1B4B),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'QuickChat',
-                    textAlign: TextAlign.center,
-                    style: textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.primary,
+                    const SizedBox(height: 6),
+                    Text(
+                      _isLoginMode
+                          ? 'Welcome back! Sign in to continue chatting.'
+                          : 'Create an account to start messaging in real time.',
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: const Color(0xFF334155),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _isLoginMode
-                        ? 'Welcome back! Sign in to continue chatting.'
-                        : 'Create an account to start messaging in real time.',
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Card(
-                    elevation: 0,
-                    color: colorScheme.surfaceContainerLow,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(color: colorScheme.outlineVariant),
-                    ),
-                    child: Padding(
+                    const SizedBox(height: 28),
+                    GlassContainer(
+                      borderRadius: 28,
+                      blurSigma: 26,
                       padding: const EdgeInsets.all(24),
                       child: Form(
                         key: _formKey,
@@ -186,7 +189,8 @@ class _AuthScreenState extends State<AuthScreen> {
                             Text(
                               _isLoginMode ? 'Login' : 'Sign Up',
                               style: textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF1E1B4B),
                               ),
                             ),
                             const SizedBox(height: 20),
@@ -273,55 +277,99 @@ class _AuthScreenState extends State<AuthScreen> {
                               },
                             ),
                             const SizedBox(height: 22),
-                            FilledButton(
-                              onPressed: _isLoading ? null : _submit,
-                              style: FilledButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    const Color(
+                                      0xFF4F46E5,
+                                    ).withValues(alpha: 0.92),
+                                    const Color(
+                                      0xFF3730A3,
+                                    ).withValues(alpha: 0.95),
+                                  ],
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(
+                                      0xFF4F46E5,
+                                    ).withValues(alpha: 0.34),
+                                    blurRadius: 18,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
                               ),
-                              child: _isLoading
-                                  ? const SizedBox(
-                                      height: 20,
-                                      width: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
-                                        color: Colors.white,
+                              child: FilledButton(
+                                onPressed: _isLoading ? null : _submit,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.transparent,
+                                  shadowColor: Colors.transparent,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 15,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                ),
+                                child: _isLoading
+                                    ? const SizedBox(
+                                        height: 20,
+                                        width: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        _isLoginMode
+                                            ? 'Login'
+                                            : 'Create Account',
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                        ),
                                       ),
-                                    )
-                                  : Text(
-                                      _isLoginMode ? 'Login' : 'Create Account',
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
+                              ),
                             ),
                           ],
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        _isLoginMode
-                            ? "Don't have an account?"
-                            : 'Already have an account?',
-                        style: TextStyle(color: colorScheme.onSurfaceVariant),
+                    const SizedBox(height: 18),
+                    Center(
+                      child: GlassContainer(
+                        borderRadius: 999,
+                        blurSigma: 18,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _isLoginMode
+                                  ? "Don't have an account?"
+                                  : 'Already have an account?',
+                              style: const TextStyle(
+                                color: Color(0xFF334155),
+                                fontSize: 13,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _isLoading ? null : _toggleMode,
+                              child: Text(_isLoginMode ? 'Sign Up' : 'Login'),
+                            ),
+                          ],
+                        ),
                       ),
-                      TextButton(
-                        onPressed: _isLoading ? null : _toggleMode,
-                        child: Text(_isLoginMode ? 'Sign Up' : 'Login'),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

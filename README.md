@@ -8,11 +8,12 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 
 ## Features
 
-- **Material 3 UI** powered by a cohesive `Colors.indigo` seed theme.
+- **iOS-Style Liquid Glass UI** using real-time `BackdropFilter` blur, ambient luminous radial orbs, specular glass borders, and floating translucent headers & input pills (`lib/widgets/glass_surface.dart`).
+- **Material 3 Theme** powered by a cohesive `Colors.indigo` seed theme.
 - **Persistent Authentication** via a `StreamBuilder` listening to `FirebaseAuth.instance.authStateChanges()`.
 - **Login & Sign Up Toggle** with form validation, password visibility toggle, user-friendly error messages, and automatic user profile storage (`uid`, `name`, `email`, `createdAt`) in Firestore.
-- **Live Users Directory** streaming all other registered users in real time with `CircleAvatar` initials and a confirmation-guarded logout action.
-- **Real-Time 1-to-1 Messaging** using a deterministic sorted `chatRoomId` (`[uid1, uid2].sort().join('_')`), distinct sent/received bubbles, timestamp ordering, and empty-input protection.
+- **Live Users Directory** streaming all other registered users in real time with translucent `CircleAvatar` initials and a confirmation-guarded logout action.
+- **Real-Time 1-to-1 Messaging** using a deterministic sorted `chatRoomId` (`[uid1, uid2].sort().join('_')`), distinct glass sent/received bubbles, timestamp ordering, and empty-input protection.
 
 ## Screenshots
 
@@ -43,10 +44,12 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 quickchat-flutter/
 ├── lib/
 │   ├── main.dart                 # Firebase init, Material 3 indigo theme, AuthGate
+│   ├── widgets/
+│   │   └── glass_surface.dart    # GlassBackground & GlassContainer (BackdropFilter)
 │   └── screens/
-│       ├── auth_screen.dart      # Login & Sign Up toggle, validation, Firestore profile save
-│       ├── users_screen.dart     # Live Firestore user directory + initials + logout
-│       └── chat_screen.dart      # Real-time 1-to-1 chat with deterministic chatRoomId
+│       ├── auth_screen.dart      # Login & Sign Up toggle, frosted glass card
+│       ├── users_screen.dart     # Floating glass bar & live Firestore user cards
+│       └── chat_screen.dart      # Floating glass header, bubbles & input pill
 ├── screenshots/
 │   └── README.md                 # Required screenshot checklist
 ├── test/
