@@ -28,22 +28,32 @@ class QuickChatApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        scaffoldBackgroundColor: Colors.transparent,
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
+          fillColor: Colors.white.withValues(alpha: 0.52),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none,
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.72)),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none,
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.72)),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Colors.indigo, width: 1.5),
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(
+              color: Colors.indigo.withValues(alpha: 0.75),
+              width: 1.5,
+            ),
           ),
         ),
-        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
+        appBarTheme: const AppBarTheme(
+          centerTitle: false,
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+        ),
       ),
       home: const AuthGate(),
     );
@@ -62,6 +72,7 @@ class AuthGate extends StatelessWidget {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
+            backgroundColor: Color(0xFFEEF2FF),
             body: Center(child: CircularProgressIndicator()),
           );
         }
