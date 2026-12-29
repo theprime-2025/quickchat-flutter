@@ -2,8 +2,8 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
-/// Ambient luminous gradient backdrop with soft color orbs so frosted glass
-/// surfaces (`BackdropFilter`) visibly refract depth and light like iOS glass.
+/// Vibrant multi-hue ambient gradient backdrop with soft color orbs so frosted
+/// glass surfaces (`BackdropFilter`) refract rich color and depth like iOS glass.
 class GlassBackground extends StatelessWidget {
   const GlassBackground({super.key, required this.child});
 
@@ -19,44 +19,58 @@ class GlassBackground extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFFEEF2FF), Color(0xFFF5F3FF), Color(0xFFE0F2FE)],
+              colors: [
+                Color(0xFFE0E7FF),
+                Color(0xFFF3E8FF),
+                Color(0xFFE0F2FE),
+                Color(0xFFFCE7F3),
+              ],
             ),
           ),
         ),
-        // Soft ambient orb — top left (indigo-violet)
+        // Top-left indigo orb
         Positioned(
           top: -90,
           left: -70,
           child: _AmbientOrb(
-            size: 280,
-            color: const Color(0xFF6366F1).withValues(alpha: 0.32),
+            size: 290,
+            color: const Color(0xFF6366F1).withValues(alpha: 0.36),
           ),
         ),
-        // Soft ambient orb — middle right (cyan-blue)
+        // Top-right pink-magenta orb
         Positioned(
-          top: 190,
-          right: -90,
+          top: -40,
+          right: -80,
           child: _AmbientOrb(
-            size: 260,
-            color: const Color(0xFF38BDF8).withValues(alpha: 0.28),
+            size: 240,
+            color: const Color(0xFFEC4899).withValues(alpha: 0.24),
           ),
         ),
-        // Soft ambient orb — bottom left (soft purple-pink)
+        // Mid-right cyan orb
         Positioned(
-          bottom: -80,
-          left: -40,
+          top: 210,
+          right: -95,
           child: _AmbientOrb(
             size: 270,
-            color: const Color(0xFFA855F7).withValues(alpha: 0.24),
+            color: const Color(0xFF06B6D4).withValues(alpha: 0.30),
           ),
         ),
-        // Soft ambient orb — bottom right (royal indigo)
+        // Bottom-left violet orb
         Positioned(
-          bottom: 80,
-          right: -50,
+          bottom: -90,
+          left: -50,
           child: _AmbientOrb(
-            size: 200,
-            color: const Color(0xFF4F46E5).withValues(alpha: 0.20),
+            size: 280,
+            color: const Color(0xFFA855F7).withValues(alpha: 0.28),
+          ),
+        ),
+        // Bottom-right emerald-teal orb
+        Positioned(
+          bottom: 60,
+          right: -60,
+          child: _AmbientOrb(
+            size: 220,
+            color: const Color(0xFF14B8A6).withValues(alpha: 0.24),
           ),
         ),
         child,
@@ -123,7 +137,7 @@ class GlassContainer extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [
             (tintColor ?? Colors.white).withValues(alpha: 0.68),
-            (tintColor ?? Colors.white).withValues(alpha: 0.36),
+            (tintColor ?? Colors.white).withValues(alpha: 0.34),
           ],
         );
 
@@ -135,12 +149,12 @@ class GlassContainer extends StatelessWidget {
             boxShadow ??
             [
               BoxShadow(
-                color: const Color(0xFF312E81).withValues(alpha: 0.08),
+                color: const Color(0xFF312E81).withValues(alpha: 0.09),
                 blurRadius: 24,
                 offset: const Offset(0, 10),
               ),
               BoxShadow(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: Colors.white.withValues(alpha: 0.60),
                 blurRadius: 1,
                 offset: const Offset(0, -1),
               ),
@@ -156,7 +170,7 @@ class GlassContainer extends StatelessWidget {
               borderRadius: radius,
               gradient: effectiveGradient,
               border: Border.all(
-                color: borderColor ?? Colors.white.withValues(alpha: 0.72),
+                color: borderColor ?? Colors.white.withValues(alpha: 0.78),
                 width: borderWidth,
               ),
             ),

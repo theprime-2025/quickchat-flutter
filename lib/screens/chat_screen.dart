@@ -1,22 +1,69 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/bot_service.dart';
+import '../widgets/dynamic_island.dart';
 import '../widgets/glass_surface.dart';
 import 'users_screen.dart';
 
-/// Real-time 1-to-1 messaging screen with iOS-style translucent Liquid Glass
-/// floating header, bubbles, and input bar backed by Cloud Firestore.
+class _LocalMessage {
+  const _LocalMessage({
+    required this.senderId,
+    required this.senderName,
+    required this.text,
+    required this.timeLabel,
+    this.attachmentName,
+    this.attachmentSize,
+    this.attachmentExt,
+  });
+
+  final String senderId;
+  final String senderName;
+  final String text;
+  final String timeLabel;
+  final String? attachmentName;
+  final String? attachmentSize;
+  final String? attachmentExt;
+}
+
+/// Real-time 1-to-1, group, and AI bot chat screen with Dynamic Island
+/// notifications, @mention highlighting, file attachments, and Liquid Glass UI.
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.peerUid, required this.peerName});
+  const ChatScreen({
+    super.key,
+    required this.peerUid,
+    required this.peerName,
+    this.peerUsername = '',
+    this.isGroup = false,
+    this.isBot = false,
+    this.memberCount = 2,
+    this.accentColor = const Color(0xFF4F46E5),
+  });
 
   final String peerUid;
   final String peerName;
+  final String peerUsername;
+  final bool isGroup;
+  final bool isBot;
+  final int memberCount;
+  final Color accentColor;
 
   /// Generates a deterministic chat room ID regardless of argument order.
   static String buildChatRoomId(String uid1, String uid2) {
     final ids = [uid1, uid2]..sort();
     return ids.join('_');
+  }
+
+  /// Formats raw byte count into readable KB / MB label.
+  static String formatFileSize(int? bytes) {
+    if (bytes == null || bytes <= 0) return 'File';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
   @override
@@ -26,21 +73,49 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _messageController = TextEditingController();
   bool _isSending = false;
+  IslandNotification? _islandNotification;
+  Timer? _botTimer;
 
   late final String _currentUid;
   late final String _chatRoomId;
+  final List<_LocalMessage> _botMessages = [];
 
   @override
   void initState() {
     super.initState();
-    _currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    _chatRoomId = ChatScreen.buildChatRoomId(_currentUid, widget.peerUid);
+    _currentUid = FirebaseAuth.instance.currentUser?.uid ?? 'local_user';
+    _chatRoomId = widget.isGroup
+        ? widget.peerUid
+        : ChatScreen.buildChatRoomId(_currentUid, widget.peerUid);
+
+    if (widget.isBot) {
+      final bot = BotService.findById(widget.peerUid);
+      if (bot != null) {
+        _botMessages.add(
+          _LocalMessage(
+            senderId: bot.uid,
+            senderName: bot.name,
+            text: bot.welcomeMessage,
+            timeLabel: _formatNow(),
+          ),
+        );
+      }
+    }
   }
 
   @override
   void dispose() {
+    _botTimer?.cancel();
     _messageController.dispose();
     super.dispose();
+  }
+
+  String _formatNow() {
+    final now = DateTime.now();
+    final hour = now.hour % 12 == 0 ? 12 : now.hour % 12;
+    final minute = now.minute.toString().padLeft(2, '0');
+    final period = now.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $period';
   }
 
   String _formatTimestamp(Timestamp? timestamp) {
@@ -52,30 +127,142 @@ class _ChatScreenState extends State<ChatScreen> {
     return '$hour:$minute $period';
   }
 
-  Future<void> _sendMessage() async {
-    final text = _messageController.text.trim();
-    if (text.isEmpty || _isSending || _currentUid.isEmpty) return;
+  void _insertMention() {
+    final handle = widget.peerUsername.isNotEmpty
+        ? widget.peerUsername
+        : widget.isGroup
+        ? 'everyone'
+        : widget.peerName.split(' ').first.toLowerCase();
+    final current = _messageController.text;
+    final spacer = current.isEmpty || current.endsWith(' ') ? '' : ' ';
+    final updated = '$current$spacer@$handle ';
+    _messageController.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: updated.length),
+    );
+  }
+
+  Future<void> _pickAndSendAttachment() async {
+    try {
+      final file = await FilePicker.pickFile();
+      if (file == null) return;
+      final sizeBytes = file.lengthSync() ?? await file.length();
+      await _sendMessage(
+        overrideText: 'Shared attachment',
+        attachmentName: file.name,
+        attachmentSize: ChatScreen.formatFileSize(sizeBytes),
+        attachmentExt: file.extension?.toUpperCase() ?? 'FILE',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not pick file: $e'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _sendMessage({
+    String? overrideText,
+    String? attachmentName,
+    String? attachmentSize,
+    String? attachmentExt,
+  }) async {
+    final text = (overrideText ?? _messageController.text).trim();
+    if (text.isEmpty && attachmentName == null) return;
+    if (_isSending) return;
+
+    if (overrideText == null) _messageController.clear();
+    final nowLabel = _formatNow();
+
+    if (widget.isBot) {
+      setState(() {
+        _botMessages.insert(
+          0,
+          _LocalMessage(
+            senderId: _currentUid,
+            senderName: 'You',
+            text: text,
+            timeLabel: nowLabel,
+            attachmentName: attachmentName,
+            attachmentSize: attachmentSize,
+            attachmentExt: attachmentExt,
+          ),
+        );
+      });
+
+      final reply = attachmentName != null
+          ? 'Received file "$attachmentName" ($attachmentSize)! Ask me anything about QuickChat or your project report.'
+          : BotService.generateReply(widget.peerUid, text);
+
+      _botTimer?.cancel();
+      _botTimer = Timer(const Duration(milliseconds: 350), () {
+        if (!mounted) return;
+        final replyTime = _formatNow();
+        setState(() {
+          _botMessages.insert(
+            0,
+            _LocalMessage(
+              senderId: widget.peerUid,
+              senderName: widget.peerName,
+              text: reply,
+              timeLabel: replyTime,
+            ),
+          );
+          _islandNotification = IslandNotification(
+            senderName: widget.peerName,
+            initials: UsersScreen.getInitials(widget.peerName),
+            message: reply,
+            timeLabel: replyTime,
+            accentColor: widget.accentColor,
+            isMention: BotService.containsMention(reply, 'you'),
+          );
+        });
+      });
+      return;
+    }
 
     setState(() => _isSending = true);
-    _messageController.clear();
 
     try {
-      final chatRoomRef = FirebaseFirestore.instance
-          .collection('chats')
+      final collectionPath = widget.isGroup ? 'groups' : 'chats';
+      final roomRef = FirebaseFirestore.instance
+          .collection(collectionPath)
           .doc(_chatRoomId);
 
-      await chatRoomRef.set({
-        'participants': [_currentUid, widget.peerUid]..sort(),
-        'lastMessage': text,
+      await roomRef.set({
+        if (!widget.isGroup)
+          'participants': [_currentUid, widget.peerUid]..sort(),
+        'lastMessage': attachmentName ?? text,
         'lastMessageTime': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      await chatRoomRef.collection('messages').add({
+      await roomRef.collection('messages').add({
         'senderId': _currentUid,
+        'senderName': FirebaseAuth.instance.currentUser?.displayName ?? 'User',
         'receiverId': widget.peerUid,
         'text': text,
         'timestamp': FieldValue.serverTimestamp(),
+        'attachmentName': ?attachmentName,
+        'attachmentSize': ?attachmentSize,
+        'attachmentExt': ?attachmentExt,
       });
+
+      if (mounted && text.contains('@')) {
+        setState(() {
+          _islandNotification = IslandNotification(
+            senderName: 'Mention Sent',
+            initials: '@',
+            message: text,
+            timeLabel: nowLabel,
+            accentColor: const Color(0xFF06B6D4),
+            isMention: true,
+          );
+        });
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -95,167 +282,287 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Widget _buildSubtitle() {
+    final label = widget.isBot
+        ? 'AI Agent • Instant accurate replies'
+        : widget.isGroup
+        ? 'Group • ${widget.memberCount} members'
+        : widget.peerUsername.isNotEmpty
+        ? '@${widget.peerUsername}'
+        : 'Real-time encrypted chat';
+    return Text(
+      label,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.paddingOf(context).top;
+    final collectionPath = widget.isGroup ? 'groups' : 'chats';
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(68),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(12, topPadding + 8, 12, 0),
-          child: GlassContainer(
-            borderRadius: 24,
-            blurSigma: 24,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
+      body: GlassBackground(
+        child: Stack(
+          children: [
+            Column(
               children: [
-                IconButton(
-                  tooltip: 'Back',
-                  icon: const Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 19,
-                    color: Color(0xFF1E1B4B),
-                  ),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        const Color(0xFF6366F1).withValues(alpha: 0.25),
-                        const Color(0xFF38BDF8).withValues(alpha: 0.22),
-                      ],
-                    ),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Text(
-                    UsersScreen.getInitials(widget.peerName),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF1E1B4B),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    widget.peerName,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E1B4B),
-                    ),
-                  ),
+                  child: widget.isBot
+                      ? ListView.builder(
+                          reverse: true,
+                          padding: EdgeInsets.fromLTRB(
+                            14,
+                            topPadding + 124,
+                            14,
+                            12,
+                          ),
+                          itemCount: _botMessages.length,
+                          itemBuilder: (context, index) {
+                            final msg = _botMessages[index];
+                            return _GlassMessageBubble(
+                              text: msg.text,
+                              senderName: msg.senderName,
+                              timeLabel: msg.timeLabel,
+                              isMe: msg.senderId == _currentUid,
+                              showSender: false,
+                              accentColor: widget.accentColor,
+                              attachmentName: msg.attachmentName,
+                              attachmentSize: msg.attachmentSize,
+                              attachmentExt: msg.attachmentExt,
+                            );
+                          },
+                        )
+                      : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                          stream: FirebaseFirestore.instance
+                              .collection(collectionPath)
+                              .doc(_chatRoomId)
+                              .collection('messages')
+                              .orderBy('timestamp', descending: true)
+                              .snapshots(),
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState ==
+                                ConnectionState.waiting) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
+
+                            if (snapshot.hasError) {
+                              return Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: GlassContainer(
+                                    borderRadius: 22,
+                                    padding: const EdgeInsets.all(20),
+                                    child: Text(
+                                      'Unable to load messages: ${snapshot.error}',
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+
+                            final messages = snapshot.data?.docs ?? [];
+                            if (messages.isEmpty) {
+                              return Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: GlassContainer(
+                                    borderRadius: 26,
+                                    padding: const EdgeInsets.all(26),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          widget.isGroup
+                                              ? Icons.groups_rounded
+                                              : Icons.forum_outlined,
+                                          size: 52,
+                                          color: widget.accentColor,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          'Say hello to ${widget.peerName}!',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'Send messages, @mentions, or attach files.',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Color(0xFF475569),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+
+                            return ListView.builder(
+                              reverse: true,
+                              padding: EdgeInsets.fromLTRB(
+                                14,
+                                topPadding + 124,
+                                14,
+                                12,
+                              ),
+                              itemCount: messages.length,
+                              itemBuilder: (context, index) {
+                                final data = messages[index].data();
+                                final text = data['text'] as String? ?? '';
+                                final senderId =
+                                    data['senderId'] as String? ?? '';
+                                final senderName =
+                                    data['senderName'] as String? ?? 'User';
+                                final timestamp =
+                                    data['timestamp'] as Timestamp?;
+                                final isMe = senderId == _currentUid;
+
+                                return _GlassMessageBubble(
+                                  text: text,
+                                  senderName: senderName,
+                                  timeLabel: _formatTimestamp(timestamp),
+                                  isMe: isMe,
+                                  showSender: widget.isGroup && !isMe,
+                                  accentColor: widget.accentColor,
+                                  attachmentName:
+                                      data['attachmentName'] as String?,
+                                  attachmentSize:
+                                      data['attachmentSize'] as String?,
+                                  attachmentExt:
+                                      data['attachmentExt'] as String?,
+                                );
+                              },
+                            );
+                          },
+                        ),
+                ),
+                _GlassMessageInputBar(
+                  controller: _messageController,
+                  isSending: _isSending,
+                  onSend: () => _sendMessage(),
+                  onAttach: _pickAndSendAttachment,
+                  onMention: _insertMention,
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-      body: GlassBackground(
-        child: Column(
-          children: [
-            Expanded(
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: FirebaseFirestore.instance
-                    .collection('chats')
-                    .doc(_chatRoomId)
-                    .collection('messages')
-                    .orderBy('timestamp', descending: true)
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
 
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: GlassContainer(
-                          borderRadius: 22,
-                          padding: const EdgeInsets.all(20),
+            // Floating Dynamic Island + Glass Peer Header
+            Positioned(
+              top: topPadding + 6,
+              left: 12,
+              right: 12,
+              child: Column(
+                children: [
+                  DynamicIslandBanner(
+                    notification: _islandNotification,
+                    onDismiss: () {
+                      if (mounted) {
+                        setState(() => _islandNotification = null);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  GlassContainer(
+                    borderRadius: 24,
+                    blurSigma: 26,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Back',
+                          icon: const Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            size: 19,
+                            color: Color(0xFF1E1B4B),
+                          ),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                        Container(
+                          width: 38,
+                          height: 38,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                widget.accentColor,
+                                widget.accentColor.withValues(alpha: 0.65),
+                              ],
+                            ),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              width: 1.3,
+                            ),
+                          ),
                           child: Text(
-                            'Unable to load messages: ${snapshot.error}',
-                            textAlign: TextAlign.center,
+                            UsersScreen.getInitials(widget.peerName),
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  }
-
-                  final messages = snapshot.data?.docs ?? [];
-                  if (messages.isEmpty) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: GlassContainer(
-                          borderRadius: 26,
-                          padding: const EdgeInsets.all(26),
+                        const SizedBox(width: 10),
+                        Expanded(
                           child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.forum_outlined,
-                                size: 52,
-                                color: Colors.indigo.withValues(alpha: 0.7),
-                              ),
-                              const SizedBox(height: 12),
                               Text(
-                                'Say hello to ${widget.peerName}!',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w600),
+                                widget.peerName,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF1E1B4B),
+                                ),
                               ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'Messages appear here in real time.',
-                                style: TextStyle(color: Color(0xFF475569)),
-                              ),
+                              _buildSubtitle(),
                             ],
                           ),
                         ),
-                      ),
-                    );
-                  }
-
-                  return ListView.builder(
-                    reverse: true,
-                    padding: EdgeInsets.fromLTRB(14, topPadding + 88, 14, 14),
-                    itemCount: messages.length,
-                    itemBuilder: (context, index) {
-                      final data = messages[index].data();
-                      final text = data['text'] as String? ?? '';
-                      final senderId = data['senderId'] as String? ?? '';
-                      final timestamp = data['timestamp'] as Timestamp?;
-                      final isMe = senderId == _currentUid;
-
-                      return _GlassMessageBubble(
-                        text: text,
-                        timeLabel: _formatTimestamp(timestamp),
-                        isMe: isMe,
-                      );
-                    },
-                  );
-                },
+                        if (widget.isBot)
+                          Container(
+                            margin: const EdgeInsets.only(right: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: widget.accentColor.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'FAST AI',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: widget.accentColor,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ),
-            _GlassMessageInputBar(
-              controller: _messageController,
-              isSending: _isSending,
-              onSend: _sendMessage,
             ),
           ],
         ),
@@ -267,13 +574,56 @@ class _ChatScreenState extends State<ChatScreen> {
 class _GlassMessageBubble extends StatelessWidget {
   const _GlassMessageBubble({
     required this.text,
+    required this.senderName,
     required this.timeLabel,
     required this.isMe,
+    required this.showSender,
+    required this.accentColor,
+    this.attachmentName,
+    this.attachmentSize,
+    this.attachmentExt,
   });
 
   final String text;
+  final String senderName;
   final String timeLabel;
   final bool isMe;
+  final bool showSender;
+  final Color accentColor;
+  final String? attachmentName;
+  final String? attachmentSize;
+  final String? attachmentExt;
+
+  TextSpan _buildRichMessage(Color baseColor) {
+    final regex = RegExp(r'(@[a-zA-Z0-9._]+)');
+    final parts = <InlineSpan>[];
+    int cursor = 0;
+
+    for (final match in regex.allMatches(text)) {
+      if (match.start > cursor) {
+        parts.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      parts.add(
+        TextSpan(
+          text: match.group(0),
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: isMe ? const Color(0xFFA5F3FC) : const Color(0xFFDB2777),
+          ),
+        ),
+      );
+      cursor = match.end;
+    }
+
+    if (cursor < text.length) {
+      parts.add(TextSpan(text: text.substring(cursor)));
+    }
+
+    return TextSpan(
+      style: TextStyle(color: baseColor, fontSize: 14.5, height: 1.32),
+      children: parts,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +636,7 @@ class _GlassMessageBubble extends StatelessWidget {
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.76,
+          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
         ),
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4),
@@ -295,49 +645,105 @@ class _GlassMessageBubble extends StatelessWidget {
             blurSigma: 18,
             borderWidth: 1.1,
             borderColor: isMe
-                ? Colors.white.withValues(alpha: 0.38)
-                : Colors.white.withValues(alpha: 0.80),
+                ? Colors.white.withValues(alpha: 0.42)
+                : accentColor.withValues(alpha: 0.28),
             gradient: isMe
-                ? LinearGradient(
+                ? const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      const Color(0xFF4F46E5).withValues(alpha: 0.86),
-                      const Color(0xFF3730A3).withValues(alpha: 0.82),
+                      Color(0xDD4F46E5),
+                      Color(0xD67C3AED),
                     ],
                   )
                 : LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Colors.white.withValues(alpha: 0.76),
-                      Colors.white.withValues(alpha: 0.46),
+                      Colors.white.withValues(alpha: 0.80),
+                      Colors.white.withValues(alpha: 0.50),
                     ],
                   ),
             boxShadow: [
               BoxShadow(
                 color: isMe
-                    ? const Color(0xFF312E81).withValues(alpha: 0.18)
+                    ? const Color(0xFF4F46E5).withValues(alpha: 0.20)
                     : const Color(0xFF312E81).withValues(alpha: 0.06),
                 blurRadius: 16,
                 offset: const Offset(0, 6),
               ),
             ],
-            padding: const EdgeInsets.fromLTRB(15, 10, 15, 8),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
             child: Column(
               crossAxisAlignment: isMe
                   ? CrossAxisAlignment.end
                   : CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  text,
-                  style: TextStyle(color: textColor, fontSize: 15, height: 1.3),
-                ),
+                if (showSender)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      senderName,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: accentColor,
+                      ),
+                    ),
+                  ),
+                if (attachmentName != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: isMe
+                          ? Colors.white.withValues(alpha: 0.16)
+                          : const Color(0xFFEEF2FF),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.insert_drive_file_rounded,
+                          size: 22,
+                          color: isMe
+                              ? Colors.white
+                              : const Color(0xFF4F46E5),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                attachmentName!,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: textColor,
+                                ),
+                              ),
+                              Text(
+                                '${attachmentExt ?? 'FILE'} • ${attachmentSize ?? ''}',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: timeColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Text.rich(_buildRichMessage(textColor)),
                 const SizedBox(height: 4),
                 Text(
                   timeLabel,
-                  style: TextStyle(color: timeColor, fontSize: 11),
+                  style: TextStyle(color: timeColor, fontSize: 10.5),
                 ),
               ],
             ),
@@ -353,11 +759,15 @@ class _GlassMessageInputBar extends StatelessWidget {
     required this.controller,
     required this.isSending,
     required this.onSend,
+    required this.onAttach,
+    required this.onMention,
   });
 
   final TextEditingController controller;
   final bool isSending;
   final VoidCallback onSend;
+  final VoidCallback onAttach;
+  final VoidCallback onMention;
 
   @override
   Widget build(BuildContext context) {
@@ -368,9 +778,27 @@ class _GlassMessageInputBar extends StatelessWidget {
         child: GlassContainer(
           borderRadius: 32,
           blurSigma: 26,
-          padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+          padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
           child: Row(
             children: [
+              IconButton(
+                tooltip: 'Attach file',
+                icon: const Icon(
+                  Icons.attach_file_rounded,
+                  color: Color(0xFF4F46E5),
+                  size: 21,
+                ),
+                onPressed: onAttach,
+              ),
+              IconButton(
+                tooltip: 'Mention user',
+                icon: const Icon(
+                  Icons.alternate_email_rounded,
+                  color: Color(0xFFEC4899),
+                  size: 20,
+                ),
+                onPressed: onMention,
+              ),
               Expanded(
                 child: TextField(
                   controller: controller,
@@ -379,11 +807,11 @@ class _GlassMessageInputBar extends StatelessWidget {
                   onSubmitted: (_) => onSend(),
                   minLines: 1,
                   maxLines: 4,
-                  decoration: InputDecoration(
-                    hintText: 'Type a message...',
+                  decoration: const InputDecoration(
+                    hintText: 'Message, @mention or ask Bot...',
                     filled: false,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 6,
                       vertical: 10,
                     ),
                     border: InputBorder.none,
@@ -392,17 +820,14 @@ class _GlassMessageInputBar extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: LinearGradient(
+                  gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      const Color(0xFF4F46E5).withValues(alpha: 0.94),
-                      const Color(0xFF3730A3).withValues(alpha: 0.96),
-                    ],
+                    colors: [Color(0xFF4F46E5), Color(0xFFEC4899)],
                   ),
                   boxShadow: [
                     BoxShadow(

@@ -8,12 +8,14 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 
 ## Features
 
-- **iOS-Style Liquid Glass UI** using real-time `BackdropFilter` blur, ambient luminous radial orbs, specular glass borders, and floating translucent headers & input pills (`lib/widgets/glass_surface.dart`).
-- **Material 3 Theme** powered by a cohesive `Colors.indigo` seed theme.
-- **Persistent Authentication** via a `StreamBuilder` listening to `FirebaseAuth.instance.authStateChanges()`.
-- **Login & Sign Up Toggle** with form validation, password visibility toggle, user-friendly error messages, and automatic user profile storage (`uid`, `name`, `email`, `createdAt`) in Firestore.
-- **Live Users Directory** streaming all other registered users in real time with translucent `CircleAvatar` initials and a confirmation-guarded logout action.
-- **Real-Time 1-to-1 Messaging** using a deterministic sorted `chatRoomId` (`[uid1, uid2].sort().join('_')`), distinct glass sent/received bubbles, timestamp ordering, and empty-input protection.
+- **Colorful iOS-Style Liquid Glass UI** using real-time `BackdropFilter` blur, vibrant indigo/cyan/pink/violet/teal radial orbs, specular glass borders, and floating translucent headers & input pills (`lib/widgets/glass_surface.dart`).
+- **Animated Dynamic Island Notifications** (`lib/widgets/dynamic_island.dart`) expanding smoothly for incoming messages, `@mentions`, group alerts, and bot replies with sender avatar and timestamps.
+- **Username, Phone Number & Email Auth + Instagram Link** supporting login by email, `@username`, or phone number, plus optional Instagram profile linking during sign-up.
+- **My QuickChat ID QR Code** (`lib/widgets/qr_id_sheet.dart`) via `qr_flutter` inside the main screen with copy ID and direct Instagram link button.
+- **Smart AI Bots & Agents** (`lib/services/bot_service.dart`) — *QuickBot AI*, *StudyBot GMU*, and *CodeBot Dart* providing fast, accurate offline replies for math, time/date, Flutter, Firebase, and viva questions.
+- **Inbox Filters: All, Unread, Groups, Mentions, Bots** with unread count pills, `@mention` highlighting, and a New Group Chat creator.
+- **File Attachments** using `file_picker` (`^13.6.3`) rendered inside frosted attachment cards in any chat thread.
+- **Real-Time 1-to-1 Messaging** using deterministic sorted `chatRoomId` (`[uid1, uid2].sort().join('_')`) and server-side timestamps.
 
 ## Screenshots
 
@@ -29,13 +31,16 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 
 ## Tech Stack
 
-| Layer | Technology | Version / Service |
+| Layer | Technology / Package | Version / Service |
 | --- | --- | --- |
-| Frontend Framework | Flutter | 3.50.0 (Material 3) |
+| Frontend Framework | Flutter | 3.50.0 (Material 3 + `material_ui`) |
 | Language | Dart | ^3.14.0 |
 | Firebase Core | `firebase_core` | ^5.3.0 |
-| Authentication | `firebase_auth` | ^7.2.0 (Email / Password) |
+| Authentication | `firebase_auth` | ^7.2.0 (Email / Username / Phone lookup) |
 | Real-Time Database | `cloud_firestore` | ^7.3.0 |
+| QR Code ID | `qr_flutter` | ^4.1.0 |
+| File Attachments | `file_picker` | ^13.6.3 |
+| Instagram Profile Links | `url_launcher` | ^6.3.3 |
 | Version Control | Git & GitHub | [quickchat-flutter](https://github.com/theprime-2025/quickchat-flutter) |
 
 ## Project Structure
@@ -44,16 +49,20 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 quickchat-flutter/
 ├── lib/
 │   ├── main.dart                 # Firebase init, Material 3 indigo theme, AuthGate
+│   ├── services/
+│   │   └── bot_service.dart      # QuickBot AI, StudyBot GMU, CodeBot Dart + @mentions
 │   ├── widgets/
-│   │   └── glass_surface.dart    # GlassBackground & GlassContainer (BackdropFilter)
+│   │   ├── glass_surface.dart    # Colorful GlassBackground & GlassContainer
+│   │   ├── dynamic_island.dart   # Animated Dynamic Island notification pill
+│   │   └── qr_id_sheet.dart      # Scannable QuickChat QR ID & Instagram link modal
 │   └── screens/
-│       ├── auth_screen.dart      # Login & Sign Up toggle, frosted glass card
-│       ├── users_screen.dart     # Floating glass bar & live Firestore user cards
-│       └── chat_screen.dart      # Floating glass header, bubbles & input pill
+│       ├── auth_screen.dart      # Username, phone, email, Instagram link & glass UI
+│       ├── users_screen.dart     # Filters (All/Unread/Groups/Mentions/Bots), QR & groups
+│       └── chat_screen.dart      # 1-to-1, groups, bots, @mentions & file attachments
 ├── screenshots/
 │   └── README.md                 # Required screenshot checklist
 ├── test/
-│   └── widget_test.dart          # Unit tests for chatRoomId and initials logic
+│   └── widget_test.dart          # Unit tests for room ID, bots, mentions & sizes
 ├── pubspec.yaml                  # Project dependencies
 ├── .gitignore                    # Standard Flutter ignores + optional secrets
 ├── README.md                     # Project overview & setup guide
