@@ -8,11 +8,11 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 
 ## Features
 
-- **Colorful iOS-Style Liquid Glass UI** using real-time `BackdropFilter` blur, vibrant indigo/cyan/pink/violet/teal radial orbs, specular glass borders, and floating translucent headers & input pills (`lib/widgets/glass_surface.dart`).
+- **Animated Colorful Liquid Glass UI** using real-time `BackdropFilter` blur, smoothly drifting indigo/cyan/pink/violet/teal radial orbs (`lib/widgets/glass_surface.dart`), staggered list entrances, pop-in chat bubbles, and slide/fade route transitions.
 - **Animated Dynamic Island Notifications** (`lib/widgets/dynamic_island.dart`) expanding smoothly for incoming messages, `@mentions`, group alerts, and bot replies with sender avatar and timestamps.
-- **Username, Phone Number & Email Auth + Instagram Link** supporting login by email, `@username`, or phone number, plus optional Instagram profile linking during sign-up.
-- **My QuickChat ID QR Code** (`lib/widgets/qr_id_sheet.dart`) via `qr_flutter` inside the main screen with copy ID and direct Instagram link button.
-- **Smart AI Bots & Agents** (`lib/services/bot_service.dart`) — *QuickBot AI*, *StudyBot GMU*, and *CodeBot Dart* providing fast, accurate offline replies for math, time/date, Flutter, Firebase, and viva questions.
+- **Username, Phone Number & Email Auth** supporting login by email, `@username`, or phone number with smooth animated form transitions.
+- **My QuickChat ID QR Code** (`lib/widgets/qr_id_sheet.dart`) via `qr_flutter` inside the main screen with scale-in animation and Copy ID action.
+- **Smart AI Bots & Typing Indicator** (`lib/services/bot_service.dart`, `lib/widgets/typing_indicator.dart`) — *QuickBot AI*, *StudyBot GMU*, and *CodeBot Dart* with animated 3-dot thinking indicator, quick-ask prompt chips, bold/code markdown formatting, and accurate answers for math (`(12+8)*5`, `sqrt(144)`, `20% of 500`), unit conversions, OOP/DBMS/DSA/Python/Java/Flutter/AI, Science, Capitals, Time/Date, and GMU viva Q&A.
 - **Inbox Filters: All, Unread, Groups, Mentions, Bots** with unread count pills, `@mention` highlighting, and a New Group Chat creator.
 - **File Attachments** using `file_picker` (`^13.6.3`) rendered inside frosted attachment cards in any chat thread.
 - **Real-Time 1-to-1 Messaging** using deterministic sorted `chatRoomId` (`[uid1, uid2].sort().join('_')`) and server-side timestamps.
@@ -40,7 +40,6 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 | Real-Time Database | `cloud_firestore` | ^7.3.0 |
 | QR Code ID | `qr_flutter` | ^4.1.0 |
 | File Attachments | `file_picker` | ^13.6.3 |
-| Instagram Profile Links | `url_launcher` | ^6.3.3 |
 | Version Control | Git & GitHub | [quickchat-flutter](https://github.com/theprime-2025/quickchat-flutter) |
 
 ## Project Structure
@@ -50,19 +49,20 @@ quickchat-flutter/
 ├── lib/
 │   ├── main.dart                 # Firebase init, Material 3 indigo theme, AuthGate
 │   ├── services/
-│   │   └── bot_service.dart      # QuickBot AI, StudyBot GMU, CodeBot Dart + @mentions
+│   │   └── bot_service.dart      # Smart AI engine (math, CS, AI, GK, viva)
 │   ├── widgets/
-│   │   ├── glass_surface.dart    # Colorful GlassBackground & GlassContainer
+│   │   ├── glass_surface.dart    # Animated colorful GlassBackground & GlassContainer
 │   │   ├── dynamic_island.dart   # Animated Dynamic Island notification pill
-│   │   └── qr_id_sheet.dart      # Scannable QuickChat QR ID & Instagram link modal
+│   │   ├── typing_indicator.dart # 3-dot bouncing glass typing indicator bubble
+│   │   └── qr_id_sheet.dart      # Animated scannable QuickChat QR ID modal
 │   └── screens/
-│       ├── auth_screen.dart      # Username, phone, email, Instagram link & glass UI
+│       ├── auth_screen.dart      # Username, phone, email auth & animations
 │       ├── users_screen.dart     # Filters (All/Unread/Groups/Mentions/Bots), QR & groups
-│       └── chat_screen.dart      # 1-to-1, groups, bots, @mentions & file attachments
+│       └── chat_screen.dart      # 1-to-1, groups, bots, markdown, prompts & files
 ├── screenshots/
 │   └── README.md                 # Required screenshot checklist
 ├── test/
-│   └── widget_test.dart          # Unit tests for room ID, bots, mentions & sizes
+│   └── widget_test.dart          # Unit tests for room ID, math, AI, mentions & sizes
 ├── pubspec.yaml                  # Project dependencies
 ├── .gitignore                    # Standard Flutter ignores + optional secrets
 ├── README.md                     # Project overview & setup guide

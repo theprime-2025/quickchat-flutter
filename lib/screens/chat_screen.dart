@@ -8,10 +8,12 @@ import 'package:material_ui/material_ui.dart';
 import '../services/bot_service.dart';
 import '../widgets/dynamic_island.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/typing_indicator.dart';
 import 'users_screen.dart';
 
 class _LocalMessage {
   const _LocalMessage({
+    required this.id,
     required this.senderId,
     required this.senderName,
     required this.text,
@@ -21,6 +23,7 @@ class _LocalMessage {
     this.attachmentExt,
   });
 
+  final String id;
   final String senderId;
   final String senderName;
   final String text;
@@ -30,8 +33,9 @@ class _LocalMessage {
   final String? attachmentExt;
 }
 
-/// Real-time 1-to-1, group, and AI bot chat screen with Dynamic Island
-/// notifications, @mention highlighting, file attachments, and Liquid Glass UI.
+/// Real-time 1-to-1, group, and AI bot chat screen with animated message
+/// bubbles, 3-dot typing indicator, Dynamic Island pings, rich markdown
+/// formatting, @mentions, file attachments, and quick-ask prompt chips.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
@@ -73,12 +77,25 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _messageController = TextEditingController();
   bool _isSending = false;
+  bool _isBotTyping = false;
   IslandNotification? _islandNotification;
   Timer? _botTimer;
+  int _msgSeq = 0;
 
   late final String _currentUid;
   late final String _chatRoomId;
   final List<_LocalMessage> _botMessages = [];
+
+  static const List<String> _quickPrompts = [
+    '(12 + 8) * 5',
+    '20% of 500',
+    'Explain OOP',
+    'Python example',
+    'What is AI?',
+    '10 km to miles',
+    'GMU viva tips',
+    'Current time',
+  ];
 
   @override
   void initState() {
@@ -93,6 +110,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (bot != null) {
         _botMessages.add(
           _LocalMessage(
+            id: 'welcome_${_msgSeq++}',
             senderId: bot.uid,
             senderName: bot.name,
             text: bot.welcomeMessage,
@@ -183,6 +201,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _botMessages.insert(
           0,
           _LocalMessage(
+            id: 'm_${_msgSeq++}',
             senderId: _currentUid,
             senderName: 'You',
             text: text,
@@ -192,20 +211,23 @@ class _ChatScreenState extends State<ChatScreen> {
             attachmentExt: attachmentExt,
           ),
         );
+        _isBotTyping = true;
       });
 
       final reply = attachmentName != null
-          ? 'Received file "$attachmentName" ($attachmentSize)! Ask me anything about QuickChat or your project report.'
+          ? 'Received file **"$attachmentName"** ($attachmentSize)! Ask me anything about math, coding, science, or your QuickChat project.'
           : BotService.generateReply(widget.peerUid, text);
 
       _botTimer?.cancel();
-      _botTimer = Timer(const Duration(milliseconds: 350), () {
+      _botTimer = Timer(const Duration(milliseconds: 650), () {
         if (!mounted) return;
         final replyTime = _formatNow();
         setState(() {
+          _isBotTyping = false;
           _botMessages.insert(
             0,
             _LocalMessage(
+              id: 'm_${_msgSeq++}',
               senderId: widget.peerUid,
               senderName: widget.peerName,
               text: reply,
@@ -215,7 +237,7 @@ class _ChatScreenState extends State<ChatScreen> {
           _islandNotification = IslandNotification(
             senderName: widget.peerName,
             initials: UsersScreen.getInitials(widget.peerName),
-            message: reply,
+            message: reply.replaceAll('**', '').replaceAll('`', ''),
             timeLabel: replyTime,
             accentColor: widget.accentColor,
             isMention: BotService.containsMention(reply, 'you'),
@@ -284,7 +306,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildSubtitle() {
     final label = widget.isBot
-        ? 'AI Agent • Instant accurate replies'
+        ? (_isBotTyping
+              ? 'Thinking...'
+              : 'Smart AI • Fast accurate answers')
         : widget.isGroup
         ? 'Group • ${widget.memberCount} members'
         : widget.peerUsername.isNotEmpty
@@ -293,7 +317,13 @@ class _ChatScreenState extends State<ChatScreen> {
     return Text(
       label,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+      style: TextStyle(
+        fontSize: 11.5,
+        color: _isBotTyping
+            ? widget.accentColor
+            : const Color(0xFF475569),
+        fontWeight: _isBotTyping ? FontWeight.w600 : FontWeight.normal,
+      ),
     );
   }
 
@@ -317,21 +347,33 @@ class _ChatScreenState extends State<ChatScreen> {
                             14,
                             topPadding + 124,
                             14,
-                            12,
+                            8,
                           ),
-                          itemCount: _botMessages.length,
+                          itemCount: _botMessages.length +
+                              (_isBotTyping ? 1 : 0),
                           itemBuilder: (context, index) {
-                            final msg = _botMessages[index];
-                            return _GlassMessageBubble(
-                              text: msg.text,
-                              senderName: msg.senderName,
-                              timeLabel: msg.timeLabel,
+                            if (_isBotTyping && index == 0) {
+                              return TypingIndicatorBubble(
+                                label: '${widget.peerName} is thinking',
+                                accentColor: widget.accentColor,
+                              );
+                            }
+                            final msg =
+                                _botMessages[_isBotTyping ? index - 1 : index];
+                            return _AnimatedBubbleEntry(
+                              key: ValueKey(msg.id),
                               isMe: msg.senderId == _currentUid,
-                              showSender: false,
-                              accentColor: widget.accentColor,
-                              attachmentName: msg.attachmentName,
-                              attachmentSize: msg.attachmentSize,
-                              attachmentExt: msg.attachmentExt,
+                              child: _GlassMessageBubble(
+                                text: msg.text,
+                                senderName: msg.senderName,
+                                timeLabel: msg.timeLabel,
+                                isMe: msg.senderId == _currentUid,
+                                showSender: false,
+                                accentColor: widget.accentColor,
+                                attachmentName: msg.attachmentName,
+                                attachmentSize: msg.attachmentSize,
+                                attachmentExt: msg.attachmentExt,
+                              ),
                             );
                           },
                         )
@@ -419,7 +461,8 @@ class _ChatScreenState extends State<ChatScreen> {
                               ),
                               itemCount: messages.length,
                               itemBuilder: (context, index) {
-                                final data = messages[index].data();
+                                final doc = messages[index];
+                                final data = doc.data();
                                 final text = data['text'] as String? ?? '';
                                 final senderId =
                                     data['senderId'] as String? ?? '';
@@ -429,25 +472,61 @@ class _ChatScreenState extends State<ChatScreen> {
                                     data['timestamp'] as Timestamp?;
                                 final isMe = senderId == _currentUid;
 
-                                return _GlassMessageBubble(
-                                  text: text,
-                                  senderName: senderName,
-                                  timeLabel: _formatTimestamp(timestamp),
+                                return _AnimatedBubbleEntry(
+                                  key: ValueKey(doc.id),
                                   isMe: isMe,
-                                  showSender: widget.isGroup && !isMe,
-                                  accentColor: widget.accentColor,
-                                  attachmentName:
-                                      data['attachmentName'] as String?,
-                                  attachmentSize:
-                                      data['attachmentSize'] as String?,
-                                  attachmentExt:
-                                      data['attachmentExt'] as String?,
+                                  child: _GlassMessageBubble(
+                                    text: text,
+                                    senderName: senderName,
+                                    timeLabel: _formatTimestamp(timestamp),
+                                    isMe: isMe,
+                                    showSender: widget.isGroup && !isMe,
+                                    accentColor: widget.accentColor,
+                                    attachmentName:
+                                        data['attachmentName'] as String?,
+                                    attachmentSize:
+                                        data['attachmentSize'] as String?,
+                                    attachmentExt:
+                                        data['attachmentExt'] as String?,
+                                  ),
                                 );
                               },
                             );
                           },
                         ),
                 ),
+                if (widget.isBot)
+                  SizedBox(
+                    height: 36,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      itemCount: _quickPrompts.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final prompt = _quickPrompts[index];
+                        return GestureDetector(
+                          onTap: () => _sendMessage(overrideText: prompt),
+                          child: GlassContainer(
+                            borderRadius: 999,
+                            blurSigma: 14,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            child: Text(
+                              prompt,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: widget.accentColor,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 _GlassMessageInputBar(
                   controller: _messageController,
                   isSending: _isSending,
@@ -458,7 +537,6 @@ class _ChatScreenState extends State<ChatScreen> {
               ],
             ),
 
-            // Floating Dynamic Island + Glass Peer Header
             Positioned(
               top: topPadding + 6,
               left: 12,
@@ -550,7 +628,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              'FAST AI',
+                              'SMART AI',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
@@ -567,6 +645,41 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _AnimatedBubbleEntry extends StatelessWidget {
+  const _AnimatedBubbleEntry({
+    super.key,
+    required this.isMe,
+    required this.child,
+  });
+
+  final bool isMe;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutBack,
+      builder: (context, t, inner) {
+        final clamped = t.clamp(0.0, 1.0);
+        return Opacity(
+          opacity: clamped,
+          child: Transform.translate(
+            offset: Offset((isMe ? 18 : -18) * (1 - clamped), 10 * (1 - clamped)),
+            child: Transform.scale(
+              scale: 0.94 + (0.06 * t),
+              alignment: isMe ? Alignment.bottomRight : Alignment.bottomLeft,
+              child: inner,
+            ),
+          ),
+        );
+      },
+      child: child,
     );
   }
 }
@@ -595,7 +708,8 @@ class _GlassMessageBubble extends StatelessWidget {
   final String? attachmentExt;
 
   TextSpan _buildRichMessage(Color baseColor) {
-    final regex = RegExp(r'(@[a-zA-Z0-9._]+)');
+    // Highlights **bold**, `code`, and @mentions cleanly like ChatGPT/Gemini.
+    final regex = RegExp(r'(\*\*[^*]+\*\*|`[^`]+`|@[a-zA-Z0-9._]+)');
     final parts = <InlineSpan>[];
     int cursor = 0;
 
@@ -603,15 +717,39 @@ class _GlassMessageBubble extends StatelessWidget {
       if (match.start > cursor) {
         parts.add(TextSpan(text: text.substring(cursor, match.start)));
       }
-      parts.add(
-        TextSpan(
-          text: match.group(0),
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            color: isMe ? const Color(0xFFA5F3FC) : const Color(0xFFDB2777),
+      final token = match.group(0)!;
+      if (token.startsWith('**') && token.endsWith('**')) {
+        parts.add(
+          TextSpan(
+            text: token.substring(2, token.length - 2),
+            style: const TextStyle(fontWeight: FontWeight.w800),
           ),
-        ),
-      );
+        );
+      } else if (token.startsWith('`') && token.endsWith('`')) {
+        parts.add(
+          TextSpan(
+            text: token.substring(1, token.length - 1),
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 13,
+              backgroundColor: isMe
+                  ? Colors.white.withValues(alpha: 0.18)
+                  : const Color(0xFFE0E7FF),
+              color: isMe ? Colors.white : const Color(0xFF312E81),
+            ),
+          ),
+        );
+      } else {
+        parts.add(
+          TextSpan(
+            text: token,
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: isMe ? const Color(0xFFA5F3FC) : const Color(0xFFDB2777),
+            ),
+          ),
+        );
+      }
       cursor = match.end;
     }
 
@@ -620,7 +758,7 @@ class _GlassMessageBubble extends StatelessWidget {
     }
 
     return TextSpan(
-      style: TextStyle(color: baseColor, fontSize: 14.5, height: 1.32),
+      style: TextStyle(color: baseColor, fontSize: 14.5, height: 1.35),
       children: parts,
     );
   }
@@ -636,7 +774,7 @@ class _GlassMessageBubble extends StatelessWidget {
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+          maxWidth: MediaQuery.sizeOf(context).width * 0.80,
         ),
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4),
@@ -651,17 +789,14 @@ class _GlassMessageBubble extends StatelessWidget {
                 ? const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xDD4F46E5),
-                      Color(0xD67C3AED),
-                    ],
+                    colors: [Color(0xDD4F46E5), Color(0xD67C3AED)],
                   )
                 : LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Colors.white.withValues(alpha: 0.80),
-                      Colors.white.withValues(alpha: 0.50),
+                      Colors.white.withValues(alpha: 0.82),
+                      Colors.white.withValues(alpha: 0.52),
                     ],
                   ),
             boxShadow: [
@@ -708,9 +843,7 @@ class _GlassMessageBubble extends StatelessWidget {
                         Icon(
                           Icons.insert_drive_file_rounded,
                           size: 22,
-                          color: isMe
-                              ? Colors.white
-                              : const Color(0xFF4F46E5),
+                          color: isMe ? Colors.white : const Color(0xFF4F46E5),
                         ),
                         const SizedBox(width: 8),
                         Flexible(
@@ -808,7 +941,7 @@ class _GlassMessageInputBar extends StatelessWidget {
                   minLines: 1,
                   maxLines: 4,
                   decoration: const InputDecoration(
-                    hintText: 'Message, @mention or ask Bot...',
+                    hintText: 'Ask AI, @mention or type...',
                     filled: false,
                     contentPadding: EdgeInsets.symmetric(
                       horizontal: 6,

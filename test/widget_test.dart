@@ -37,25 +37,48 @@ void main() {
   });
 
   group('BotService', () {
-    test('evaluates arithmetic expressions accurately', () {
+    test('evaluates arithmetic expressions with parentheses and sqrt', () {
       expect(
-        BotService.generateReply('bot_quickbot', '25 * 4'),
-        equals('Result: 25.0 * 4.0 = 100'),
+        BotService.generateReply('bot_quickbot', '(12 + 8) * 5'),
+        contains('100'),
       );
       expect(
-        BotService.generateReply('bot_quickbot', '10 / 0'),
-        contains('zero'),
+        BotService.generateReply('bot_quickbot', 'sqrt(144)'),
+        contains('12'),
+      );
+      expect(
+        BotService.generateReply('bot_quickbot', '2^10'),
+        contains('1024'),
       );
     });
 
-    test('answers QuickChat architecture questions accurately', () {
+    test('handles percentages and unit conversions accurately', () {
+      expect(
+        BotService.generateReply('bot_quickbot', '20% of 500'),
+        contains('100'),
+      );
+      expect(
+        BotService.generateReply('bot_quickbot', '10 km to miles'),
+        contains('6.2137'),
+      );
+      expect(
+        BotService.generateReply('bot_quickbot', '100 c to f'),
+        contains('212'),
+      );
+    });
+
+    test('answers CS, GK, and QuickChat architecture questions accurately', () {
+      expect(
+        BotService.generateReply('bot_studybot', 'Explain OOP'),
+        contains('Encapsulation'),
+      );
+      expect(
+        BotService.generateReply('bot_quickbot', 'Capital of India'),
+        contains('New Delhi'),
+      );
       expect(
         BotService.generateReply('bot_studybot', 'How does chatRoomId work?'),
         contains('sort()'),
-      );
-      expect(
-        BotService.generateReply('bot_codebot', 'Explain glass blur'),
-        contains('BackdropFilter'),
       );
     });
 

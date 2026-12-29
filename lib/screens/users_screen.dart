@@ -41,7 +41,7 @@ class _InboxItem {
 }
 
 /// Main inbox screen with Dynamic Island notifications, QR ID modal,
-/// Instagram link, All/Unread/Groups/Mentions/Bots filter pills, and AI bots.
+/// All/Unread/Groups/Mentions/Bots filter pills, staggered animations, and bots.
 class UsersScreen extends StatefulWidget {
   const UsersScreen({super.key});
 
@@ -93,7 +93,6 @@ class _UsersScreenState extends State<UsersScreen> {
 
   String _myUsername = '';
   String _myPhone = '';
-  String _myInstagram = '';
   String _myName = 'QuickChat User';
 
   @override
@@ -106,14 +105,14 @@ class _UsersScreenState extends State<UsersScreen> {
         _islandNotification = IslandNotification(
           senderName: 'QuickBot AI',
           initials: 'QB',
-          message: 'Ask me math, time, Flutter or viva tips!',
+          message: 'Ask me math, coding, science, GK or viva tips!',
           timeLabel: 'now',
           accentColor: const Color(0xFF6366F1),
           onTap: () => _openChat(
             const _InboxItem(
               id: 'bot_quickbot',
               title: 'QuickBot AI',
-              subtitle: 'Fast answers',
+              subtitle: 'Smart answers',
               initials: 'QB',
               timeLabel: 'now',
               accentColor: Color(0xFF6366F1),
@@ -142,7 +141,6 @@ class _UsersScreenState extends State<UsersScreen> {
               : _myName;
           _myUsername = data['username'] as String? ?? '';
           _myPhone = data['phoneNumber'] as String? ?? '';
-          _myInstagram = data['instagramHandle'] as String? ?? '';
         });
       }
     } catch (_) {
@@ -251,8 +249,9 @@ class _UsersScreenState extends State<UsersScreen> {
     });
 
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 280),
+        pageBuilder: (_, _, _) => ChatScreen(
           peerUid: item.id,
           peerName: item.title,
           peerUsername: item.username,
@@ -261,6 +260,22 @@ class _UsersScreenState extends State<UsersScreen> {
           memberCount: item.memberCount,
           accentColor: item.accentColor,
         ),
+        transitionsBuilder: (_, animation, _, child) {
+          final curve = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curve,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.06, 0),
+                end: Offset.zero,
+              ).animate(curve),
+              child: child,
+            ),
+          );
+        },
       ),
     );
   }
@@ -365,7 +380,6 @@ class _UsersScreenState extends State<UsersScreen> {
 
                   return Stack(
                     children: [
-                      // Main scrollable content underneath floating chrome
                       ListView(
                         padding: EdgeInsets.fromLTRB(
                           14,
@@ -406,19 +420,37 @@ class _UsersScreenState extends State<UsersScreen> {
                               ),
                             )
                           else
-                            ...visibleItems.map(
-                              (item) => Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: _InboxGlassRow(
-                                  item: item,
-                                  onTap: () => _openChat(item),
+                            ...visibleItems.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final item = entry.value;
+                              return TweenAnimationBuilder<double>(
+                                key: ValueKey('${_filter.name}_${item.id}'),
+                                tween: Tween(begin: 0.0, end: 1.0),
+                                duration: Duration(
+                                  milliseconds: 240 + (index * 55).clamp(0, 320),
                                 ),
-                              ),
-                            ),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, value, child) {
+                                  return Opacity(
+                                    opacity: value,
+                                    child: Transform.translate(
+                                      offset: Offset(0, (1 - value) * 14),
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _InboxGlassRow(
+                                    item: item,
+                                    onTap: () => _openChat(item),
+                                  ),
+                                ),
+                              );
+                            }),
                         ],
                       ),
 
-                      // Floating Dynamic Island + Glass AppBar + Filter Tabs
                       Positioned(
                         top: topPadding + 6,
                         left: 12,
@@ -477,7 +509,6 @@ class _UsersScreenState extends State<UsersScreen> {
                                       email: currentUser.email ?? '',
                                       username: _myUsername,
                                       phoneNumber: _myPhone,
-                                      instagramHandle: _myInstagram,
                                     ),
                                   ),
                                   const SizedBox(width: 6),
@@ -607,60 +638,64 @@ class _FilterGlassPill extends StatelessWidget {
       padding: const EdgeInsets.only(right: 8),
       child: GestureDetector(
         onTap: onTap,
-        child: GlassContainer(
-          borderRadius: 999,
-          blurSigma: 18,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          borderColor: selected
-              ? color.withValues(alpha: 0.55)
-              : Colors.white.withValues(alpha: 0.78),
-          gradient: selected
-              ? LinearGradient(
-                  colors: [color, color.withValues(alpha: 0.80)],
-                )
-              : null,
-          boxShadow: [
-            BoxShadow(
-              color: selected
-                  ? color.withValues(alpha: 0.28)
-                  : const Color(0xFF312E81).withValues(alpha: 0.06),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : const Color(0xFF1E1B4B),
-                ),
+        child: AnimatedScale(
+          scale: selected ? 1.04 : 1.0,
+          duration: const Duration(milliseconds: 180),
+          child: GlassContainer(
+            borderRadius: 999,
+            blurSigma: 18,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            borderColor: selected
+                ? color.withValues(alpha: 0.55)
+                : Colors.white.withValues(alpha: 0.78),
+            gradient: selected
+                ? LinearGradient(
+                    colors: [color, color.withValues(alpha: 0.80)],
+                  )
+                : null,
+            boxShadow: [
+              BoxShadow(
+                color: selected
+                    ? color.withValues(alpha: 0.28)
+                    : const Color(0xFF312E81).withValues(alpha: 0.06),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
-              if (badgeCount > 0) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
+            ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : const Color(0xFF1E1B4B),
                   ),
-                  decoration: BoxDecoration(
-                    color: selected ? Colors.white : color,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '$badgeCount',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: selected ? color : Colors.white,
+                ),
+                if (badgeCount > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected ? Colors.white : color,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$badgeCount',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: selected ? color : Colors.white,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

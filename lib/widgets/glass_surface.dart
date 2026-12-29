@@ -1,13 +1,38 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
-/// Vibrant multi-hue ambient gradient backdrop with soft color orbs so frosted
-/// glass surfaces (`BackdropFilter`) refract rich color and depth like iOS glass.
-class GlassBackground extends StatelessWidget {
+/// Vibrant multi-hue ambient gradient backdrop with smoothly drifting color
+/// orbs so frosted glass surfaces (`BackdropFilter`) breathe and refract
+/// living depth like Apple's Liquid Glass.
+class GlassBackground extends StatefulWidget {
   const GlassBackground({super.key, required this.child});
 
   final Widget child;
+
+  @override
+  State<GlassBackground> createState() => _GlassBackgroundState();
+}
+
+class _GlassBackgroundState extends State<GlassBackground>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 14),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,52 +53,64 @@ class GlassBackground extends StatelessWidget {
             ),
           ),
         ),
-        // Top-left indigo orb
-        Positioned(
-          top: -90,
-          left: -70,
-          child: _AmbientOrb(
-            size: 290,
-            color: const Color(0xFF6366F1).withValues(alpha: 0.36),
-          ),
+        AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = _controller.value * 2 * math.pi;
+            final dx1 = math.sin(t) * 24;
+            final dy1 = math.cos(t) * 18;
+            final dx2 = math.cos(t * 0.9) * 22;
+            final dy2 = math.sin(t * 0.9) * 26;
+            final dx3 = math.sin(t * 0.7 + 1.1) * 28;
+            final dy3 = math.cos(t * 0.7 + 1.1) * 16;
+
+            return Stack(
+              children: [
+                Positioned(
+                  top: -90 + dy1,
+                  left: -70 + dx1,
+                  child: _AmbientOrb(
+                    size: 290,
+                    color: const Color(0xFF6366F1).withValues(alpha: 0.38),
+                  ),
+                ),
+                Positioned(
+                  top: -40 - dy2,
+                  right: -80 + dx2,
+                  child: _AmbientOrb(
+                    size: 250,
+                    color: const Color(0xFFEC4899).withValues(alpha: 0.25),
+                  ),
+                ),
+                Positioned(
+                  top: 210 + dy2,
+                  right: -95 - dx1,
+                  child: _AmbientOrb(
+                    size: 270,
+                    color: const Color(0xFF06B6D4).withValues(alpha: 0.32),
+                  ),
+                ),
+                Positioned(
+                  bottom: -90 + dy3,
+                  left: -50 + dx3,
+                  child: _AmbientOrb(
+                    size: 280,
+                    color: const Color(0xFFA855F7).withValues(alpha: 0.28),
+                  ),
+                ),
+                Positioned(
+                  bottom: 60 - dy1,
+                  right: -60 + dx2,
+                  child: _AmbientOrb(
+                    size: 220,
+                    color: const Color(0xFF14B8A6).withValues(alpha: 0.25),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
-        // Top-right pink-magenta orb
-        Positioned(
-          top: -40,
-          right: -80,
-          child: _AmbientOrb(
-            size: 240,
-            color: const Color(0xFFEC4899).withValues(alpha: 0.24),
-          ),
-        ),
-        // Mid-right cyan orb
-        Positioned(
-          top: 210,
-          right: -95,
-          child: _AmbientOrb(
-            size: 270,
-            color: const Color(0xFF06B6D4).withValues(alpha: 0.30),
-          ),
-        ),
-        // Bottom-left violet orb
-        Positioned(
-          bottom: -90,
-          left: -50,
-          child: _AmbientOrb(
-            size: 280,
-            color: const Color(0xFFA855F7).withValues(alpha: 0.28),
-          ),
-        ),
-        // Bottom-right emerald-teal orb
-        Positioned(
-          bottom: 60,
-          right: -60,
-          child: _AmbientOrb(
-            size: 220,
-            color: const Color(0xFF14B8A6).withValues(alpha: 0.24),
-          ),
-        ),
-        child,
+        widget.child,
       ],
     );
   }
