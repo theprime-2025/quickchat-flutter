@@ -3,7 +3,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/auth_screen.dart';
-import 'screens/users_screen.dart';
+import 'screens/responsive_home.dart';
+import 'screens/splash_screen.dart';
 
 // After running `flutterfire configure`, uncomment the import below and pass
 // `options: DefaultFirebaseOptions.currentPlatform` to `Firebase.initializeApp`.
@@ -55,13 +56,13 @@ class QuickChatApp extends StatelessWidget {
           surfaceTintColor: Colors.transparent,
         ),
       ),
-      home: const AuthGate(),
+      home: const SplashScreen(nextScreen: AuthGate()),
     );
   }
 }
 
 /// Listens to Firebase authentication state changes and routes the user
-/// to either [UsersScreen] (signed in) or [AuthScreen] (signed out).
+/// to either [ResponsiveHome] (signed in, mobile or laptop) or [AuthScreen].
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
@@ -78,7 +79,7 @@ class AuthGate extends StatelessWidget {
         }
 
         if (snapshot.hasData && snapshot.data != null) {
-          return const UsersScreen();
+          return const ResponsiveHome();
         }
 
         return const AuthScreen();

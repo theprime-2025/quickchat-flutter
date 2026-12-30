@@ -7,6 +7,7 @@ import '../widgets/dynamic_island.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/qr_id_sheet.dart';
 import 'chat_screen.dart';
+import 'responsive_home.dart';
 
 enum _InboxFilter { all, unread, groups, mentions, bots }
 
@@ -43,7 +44,16 @@ class _InboxItem {
 /// Main inbox screen with Dynamic Island notifications, QR ID modal,
 /// All/Unread/Groups/Mentions/Bots filter pills, staggered animations, and bots.
 class UsersScreen extends StatefulWidget {
-  const UsersScreen({super.key});
+  const UsersScreen({
+    super.key,
+    this.embedded = false,
+    this.selectedChatId,
+    this.onSelectChat,
+  });
+
+  final bool embedded;
+  final String? selectedChatId;
+  final ValueChanged<SelectedChatTarget>? onSelectChat;
 
   /// Computes up to two uppercase initials from a user's display name.
   static String getInitials(String name) {
@@ -248,6 +258,21 @@ class _UsersScreenState extends State<UsersScreen> {
       _readIds.add(item.id);
     });
 
+    if (widget.onSelectChat != null) {
+      widget.onSelectChat!(
+        SelectedChatTarget(
+          id: item.id,
+          title: item.title,
+          username: item.username,
+          isGroup: item.isGroup,
+          isBot: item.isBot,
+          memberCount: item.memberCount,
+          accentColor: item.accentColor,
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 280),
@@ -298,12 +323,9 @@ class _UsersScreenState extends State<UsersScreen> {
   @override
   Widget build(BuildContext context) {
     final currentUser = FirebaseAuth.instance.currentUser;
-    final topPadding = MediaQuery.paddingOf(context).top;
+    final topPadding = widget.embedded ? 8.0 : MediaQuery.paddingOf(context).top;
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      body: GlassBackground(
-        child: currentUser == null
+    final bodyContent = currentUser == null
             ? const Center(child: Text('Not signed in.'))
             : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                 stream: FirebaseFirestore.instance
@@ -443,6 +465,7 @@ class _UsersScreenState extends State<UsersScreen> {
                                   padding: const EdgeInsets.only(bottom: 10),
                                   child: _InboxGlassRow(
                                     item: item,
+                                    isSelected: widget.selectedChatId == item.id,
                                     onTap: () => _openChat(item),
                                   ),
                                 ),
@@ -582,8 +605,13 @@ class _UsersScreenState extends State<UsersScreen> {
                     ],
                   );
                 },
-              ),
-      ),
+              );
+
+    if (widget.embedded) return bodyContent;
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      body: GlassBackground(child: bodyContent),
     );
   }
 }
@@ -704,16 +732,34 @@ class _FilterGlassPill extends StatelessWidget {
 }
 
 class _InboxGlassRow extends StatelessWidget {
-  const _InboxGlassRow({required this.item, required this.onTap});
+  const _InboxGlassRow({
+    required this.item,
+    required this.onTap,
+    this.isSelected = false,
+  });
 
   final _InboxItem item;
   final VoidCallback onTap;
+  final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
     return GlassContainer(
       borderRadius: 22,
       blurSigma: 20,
+      borderColor: isSelected
+          ? item.accentColor.withValues(alpha: 0.65)
+          : Colors.white.withValues(alpha: 0.78),
+      gradient: isSelected
+          ? LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.88),
+                item.accentColor.withValues(alpha: 0.16),
+              ],
+            )
+          : null,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
