@@ -3,6 +3,7 @@
 A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, **Firebase Authentication**, and **Cloud Firestore**.
 
 - **Repository:** https://github.com/theprime-2025/quickchat-flutter
+- **Live Web Demo:** https://theprime-2025.github.io/quickchat-flutter/
 - **Download Android APK:** [Download `QuickChat-release.apk` (v1.0.0, 50 MB)](https://github.com/theprime-2025/quickchat-flutter/releases/download/v1.0.0/QuickChat-release.apk) | [Release Page (`v1.0.0`)](https://github.com/theprime-2025/quickchat-flutter/releases/tag/v1.0.0)
 - **Academic Project Report:** [REPORT.md](./REPORT.md)
 - **Created by:** **Anil Kumar L** (`@the_pri_me`) — GM University, Academic Year 2026–2027

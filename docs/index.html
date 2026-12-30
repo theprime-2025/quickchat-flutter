@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickChat — Interactive Liquid Glass Demo | Anil Kumar L</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f4f6fb;
+      --foreground: #0f172a;
+      --card: #ffffff;
+      --border: #d8e0ef;
+      --muted-foreground: #52607a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #070b14;
+        --foreground: #f1f5f9;
+        --card: #111827;
+        --border: #243047;
+        --muted-foreground: #94a3b8;
+      }
+    }
+    @keyframes calmFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes dotPulse { 0%,80%,100% { opacity: 0.3; } 40% { opacity: 1; } }
+
+    /* NEW: Aurora Ribbons & 3D Emblem Flip Splash Animation */
+    @keyframes ribbonLeft {
+      0% { transform: translateX(-95%) rotate(-10deg); opacity: 0; }
+      35% { opacity: 1; }
+      100% { transform: translateX(18%) rotate(-10deg); opacity: 0.65; }
+    }
+    @keyframes ribbonRight {
+      0% { transform: translateX(95%) rotate(-10deg); opacity: 0; }
+      35% { opacity: 1; }
+      100% { transform: translateX(-18%) rotate(-10deg); opacity: 0.65; }
+    }
+    @keyframes prismFlip {
+      0% { opacity: 0; transform: perspective(700px) rotateY(-110deg) scale(0.82); }
+      65% { opacity: 1; transform: perspective(700px) rotateY(8deg) scale(1.02); }
+      100% { opacity: 1; transform: perspective(700px) rotateY(0deg) scale(1); }
+    }
+    @keyframes letterRise {
+      0% { opacity: 0; transform: translateY(18px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes splashFadeOut {
+      0% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    .ribbon-1 { animation: ribbonLeft 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .ribbon-2 { animation: ribbonRight 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .prism-emblem { animation: prismFlip 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .letter-anim { display: inline-block; opacity: 0; animation: letterRise 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .splash-out { animation: splashFadeOut 380ms ease-out forwards; pointer-events: none; }
+
+    .msg-fade { animation: calmFadeIn 180ms ease-out both; }
+    .dot-pulse { animation: dotPulse 1.1s infinite ease-in-out; }
+    .dot-pulse:nth-child(2) { animation-delay: 0.18s; }
+    .dot-pulse:nth-child(3) { animation-delay: 0.36s; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Light Glass Tokens */
+    .stage-light {
+      background:
+        radial-gradient(circle at 12% 10%, rgba(99, 102, 241, 0.28), transparent 45%),
+        radial-gradient(circle at 88% 36%, rgba(6, 182, 212, 0.24), transparent 44%),
+        radial-gradient(circle at 18% 88%, rgba(168, 85, 247, 0.20), transparent 46%),
+        linear-gradient(145deg, #E6ECFF 0%, #F3ECFF 52%, #E3F4FD 100%);
+      color: #0F172A;
+    }
+    .stage-light .qc-glass {
+      background: linear-gradient(135deg, rgba(255,255,255,0.74), rgba(255,255,255,0.38));
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border: 1px solid rgba(255,255,255,0.82);
+      box-shadow: 0 8px 22px rgba(49,46,129,0.08);
+    }
+    .stage-light .qc-window {
+      background: linear-gradient(135deg, rgba(255,255,255,0.48), rgba(255,255,255,0.24));
+      border: 1px solid rgba(255,255,255,0.76);
+    }
+    .stage-light .qc-divider { background: rgba(255,255,255,0.68); }
+    .stage-light .qc-muted { color: #475569; }
+    .stage-light .qc-heading { color: #1E1B4B; }
+    .stage-light .qc-input { background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.85); color: #0F172A; }
+    .stage-light .qc-peer-bubble {
+      background: linear-gradient(135deg, rgba(255,255,255,0.88), rgba(255,255,255,0.58));
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255,255,255,0.86);
+      color: #0F172A;
+    }
+    .stage-light .qc-island-idle {
+      background: linear-gradient(135deg, rgba(255,255,255,0.56), rgba(49,46,129,0.20));
+      border: 1px solid rgba(255,255,255,0.78);
+      color: #1E1B4B;
+    }
+
+    /* Black / AMOLED Dark Glass Tokens */
+    .stage-dark {
+      background:
+        radial-gradient(circle at 12% 10%, rgba(79, 70, 229, 0.24), transparent 46%),
+        radial-gradient(circle at 88% 36%, rgba(8, 145, 178, 0.18), transparent 44%),
+        radial-gradient(circle at 18% 88%, rgba(147, 51, 234, 0.18), transparent 46%),
+        linear-gradient(145deg, #04050A 0%, #090B16 52%, #050710 100%);
+      color: #F8FAFC;
+    }
+    .stage-dark .qc-glass {
+      background: linear-gradient(135deg, rgba(255,255,255,0.11), rgba(255,255,255,0.05));
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      border: 1px solid rgba(255,255,255,0.16);
+      box-shadow: 0 10px 26px rgba(0,0,0,0.40);
+    }
+    .stage-dark .qc-window {
+      background: linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.14);
+    }
+    .stage-dark .qc-divider { background: rgba(255,255,255,0.12); }
+    .stage-dark .qc-muted { color: rgba(255,255,255,0.64); }
+    .stage-dark .qc-heading { color: #FFFFFF; }
+    .stage-dark .qc-input { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #FFFFFF; }
+    .stage-dark .qc-peer-bubble {
+      background: linear-gradient(135deg, rgba(255,255,255,0.13), rgba(255,255,255,0.06));
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: #FFFFFF;
+    }
+    .stage-dark .qc-island-idle {
+      background: linear-gradient(135deg, rgba(255,255,255,0.14), rgba(255,255,255,0.05));
+      border: 1px solid rgba(255,255,255,0.22);
+      color: #FFFFFF;
+    }
+
+    .qc-me-bubble {
+      background: linear-gradient(135deg, rgba(79,70,229,0.90), rgba(124,58,237,0.86));
+      border: 1px solid rgba(255,255,255,0.34);
+      color: #FFFFFF;
+    }
+    .qc-island {
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+                  height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+                  border-radius 260ms ease,
+                  background 240ms ease;
+    }
+    /* Responsive laptop split-pane so chat pane is NEVER squished on narrow panes */
+    .laptop-grid {
+      display: grid;
+      grid-template-columns: minmax(220px, 34%) 1px minmax(0, 1fr);
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-5">
+  <div class="max-w-7xl mx-auto space-y-4">
+    <!-- Controls Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 via-indigo-600 to-pink-500 text-white flex items-center justify-center shadow">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold leading-tight">QuickChat — Aurora 3D Splash &amp; Laptop Demo</h1>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Created by <strong class="text-[var(--foreground)]">Anil Kumar L</strong> &bull; <span class="font-semibold text-pink-500">@the_pri_me</span> &bull; Light/Black Theme &bull; Live GPS &bull; Chime FX
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <div class="inline-flex rounded-full p-0.5 bg-[var(--card)] border border-[var(--border)]">
+          <button id="mode-laptop" class="px-3 py-1.5 rounded-full font-semibold transition">Laptop</button>
+          <button id="mode-mobile" class="px-3 py-1.5 rounded-full font-semibold transition">Mobile</button>
+        </div>
+        <button id="theme-toggle-btn" class="px-3 py-1.5 rounded-full font-semibold border border-[var(--border)] bg-[var(--card)] hover:border-indigo-400 transition">
+          Black Theme
+        </button>
+        <button id="sound-toggle-btn" class="px-3 py-1.5 rounded-full font-semibold border border-[var(--border)] bg-[var(--card)] hover:border-indigo-400 transition">
+          Sound: On
+        </button>
+        <button id="replay-splash-btn" class="px-3 py-1.5 rounded-full font-semibold text-white bg-gradient-to-r from-cyan-600 via-indigo-600 to-pink-600 hover:brightness-110 transition">
+          Replay Splash + Chime
+        </button>
+      </div>
+    </header>
+
+    <!-- Nav Pills -->
+    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+      <button data-nav="login" class="nav-pill px-3 py-1 rounded-full border font-medium transition">Login</button>
+      <button data-nav="signup" class="nav-pill px-3 py-1 rounded-full border font-medium transition">Sign Up</button>
+      <button data-nav="users" class="nav-pill px-3 py-1 rounded-full border font-medium transition">Inbox</button>
+      <button data-nav="chat" class="nav-pill px-3 py-1 rounded-full border font-medium transition">Chat / Smart AI</button>
+      <button id="jump-qr-btn" class="px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--card)] font-medium hover:border-indigo-400 transition">My QR ID</button>
+      <button id="test-island-btn" class="px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--card)] font-medium hover:border-pink-400 transition">Ping Glass Island</button>
+      <span id="view-badge" class="ml-auto text-[11px] text-[var(--muted-foreground)] font-mono"></span>
+    </div>
+
+    <!-- Main Stage -->
+    <div class="flex justify-center">
+      <div id="device-stage" class="stage-light relative overflow-hidden transition-all duration-300" style="width:100%;max-width:1120px;height:640px;border-radius:28px;box-shadow:0 24px 56px rgba(15,23,42,0.24);">
+        <!-- Transparent Glass Dynamic Island -->
+        <div class="absolute top-2.5 left-0 right-0 flex justify-center z-40 pointer-events-none">
+          <div id="dynamic-island" class="qc-island qc-island-idle pointer-events-auto cursor-pointer flex items-center justify-center px-3 overflow-hidden" style="width:120px;height:28px;border-radius:999px;"></div>
+        </div>
+
+        <!-- Root Workspace -->
+        <div id="app-root" class="absolute inset-0 flex flex-col z-10 min-h-0 min-w-0"></div>
+
+        <!-- QR Modal -->
+        <div id="qr-modal" class="hidden absolute inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"></div>
+
+        <!-- Aurora Ribbons & 3D Prism Flip Splash Overlay -->
+        <div id="splash-overlay" class="hidden absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden cursor-pointer"></div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-center gap-3 pt-1 pb-2 text-xs">
+      <a href="https://github.com/theprime-2025/quickchat-flutter" target="_blank" rel="noopener" class="px-3.5 py-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] font-semibold hover:border-indigo-400 transition">GitHub Repository</a>
+      <a href="https://github.com/theprime-2025/quickchat-flutter/releases/download/v1.0.0/QuickChat-release.apk" target="_blank" rel="noopener" class="px-3.5 py-1.5 rounded-full bg-indigo-600 text-white font-semibold hover:bg-indigo-500 transition">Download Android APK (v1.0.0)</a>
+      <a href="https://github.com/theprime-2025/quickchat-flutter/blob/main/REPORT.md" target="_blank" rel="noopener" class="px-3.5 py-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] font-semibold hover:border-indigo-400 transition">Project Report (REPORT.md)</a>
+  
+
+    <div class="text-center text-xs text-[var(--muted-foreground)]">
+      In <strong>Laptop View</strong>, click any chat/bot/group on the left — messages open immediately on the right! (On narrow panes, it smoothly auto-switches to full-width chat with a Back button.)
+    </div>
+  </div>
+
+  <input id="file-input" type="file" class="hidden" />
+
+  <script>
+    const BOTS = [
+      { id: 'bot_quickbot', title: 'QuickBot AI', username: 'quickbot', subtitle: 'Smart answers • Math, coding, GK, science & writing', initials: 'QB', color: '#6366F1', isBot: true, time: 'AI' },
+      { id: 'bot_studybot', title: 'StudyBot GMU', username: 'studybot', subtitle: 'Project report, viva Q&A & CS fundamentals', initials: 'SB', color: '#06B6D4', isBot: true, time: 'AI' },
+      { id: 'bot_codebot', title: 'CodeBot Dart', username: 'codebot', subtitle: 'Code snippets • Dart, Python, Java, SQL & Git', initials: 'CB', color: '#EC4899', isBot: true, time: 'AI' },
+    ];
+    const QUICK_PROMPTS = ['(12 + 8) * 5', '20% of 500', 'Explain OOP', 'Python example', 'What is AI?', '10 km to miles', 'Capital of India', 'GMU viva tips', 'Current time'];
+    const INITIAL_GROUPS = [
+      { id: 'group_gmu_2026', title: 'GM University 2026–27', username: 'everyone', subtitle: 'Priya: @the_pri_me awesome splash!', initials: 'GU', color: '#8B5CF6', isGroup: true, hasMention: true, unread: 2, members: 6, time: '10:15 AM' },
+      { id: 'group_dev_team', title: 'QuickChat Dev Team', username: 'everyone', subtitle: 'Rohan: Uploaded REPORT.md & screenshots', initials: 'QD', color: '#14B8A6', isGroup: true, unread: 1, members: 4, time: '09:50 AM' },
+    ];
+    const INITIAL_PEERS = [
+      { id: 'uid_priya', title: 'Priya Sharma', username: 'priya_s', subtitle: '@priya_s • Desktop mode works!', initials: 'PS', color: '#4F46E5', time: '10:12 AM' },
+      { id: 'uid_aarav', title: 'Aarav Rao', username: 'aarav_rao', subtitle: '@aarav_rao', initials: 'AR', color: '#0EA5E9', time: '09:45 AM' },
+    ];
+
+    function formatTime(d = new Date()) {
+      let h = d.getHours(); const m = String(d.getMinutes()).padStart(2,'0'); const p = h>=12?'PM':'AM'; h = h%12||12;
+      return `${h}:${m} ${p}`;
+    }
+    function fmtNum(n) { return Math.abs(n-Math.round(n))<1e-9 && Math.abs(n)<1e12 ? String(Math.round(n)) : n.toFixed(4).replace(/\.?0+$/,''); }
+    function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function formatBytes(b) { if (!b) return 'File'; if (b<1024) return b+' B'; if (b<1048576) return (b/1024).toFixed(1)+' KB'; return (b/1048576).toFixed(1)+' MB'; }
+
+    function playLaunchChime() {
+      if (!state.soundOn) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const notes = [[523.25, 0.00, 0.14], [659.25, 0.07, 0.12], [783.99, 0.14, 0.10], [1046.5, 0.22, 0.09]];
+        notes.forEach(([freq, offset, vol]) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + offset);
+          gain.gain.setValueAtTime(0.0001, now + offset);
+          gain.gain.exponentialRampToValueAtTime(vol, now + offset + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.65);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.70);
+        });
+      } catch {}
+    }
+
+    function evalMath(raw) {
+      const s = raw.toLowerCase().replace(/^(what is|calculate|solve|evaluate|=)\s*/,'').replace(/×/g,'*').replace(/÷/g,'/').replace(/²/g,'^2').replace(/\?$/,'').replace(/\s+/g,'');
+      if (!s || !/^[\d+\-*/%^().a-z]+$/.test(s) || !/\d/.test(s) || !/([+\-*/%^]|sqrt)/.test(s)) return null;
+      const expr = s.replace(/x/g,'*'); let pos = 0;
+      const pE=()=>{let l=pT();while(pos<expr.length&&(expr[pos]==='+'||expr[pos]==='-')){const op=expr[pos++],r=pT();l=op==='+'?l+r:l-r;}return l;};
+      const pT=()=>{let l=pP();while(pos<expr.length&&(expr[pos]==='*'||expr[pos]==='/'||expr[pos]==='%')){const op=expr[pos++],r=pP();l=op==='*'?l*r:op==='/'?(r===0?NaN:l/r):(r===0?NaN:l%r);}return l;};
+      const pP=()=>{let b=pU();if(pos<expr.length&&expr[pos]==='^'){pos++;b=Math.pow(b,pP());}return b;};
+      const pU=()=>{if(expr[pos]==='-'){pos++;return -pU();}if(expr[pos]==='+'){pos++;return pU();}return pA();};
+      const pA=()=>{if(expr.startsWith('sqrt(',pos)){pos+=5;const v=pE();if(expr[pos]===')')pos++;return Math.sqrt(v);}if(expr[pos]==='('){pos++;const v=pE();if(expr[pos]===')')pos++;return v;}const st=pos;while(pos<expr.length&&/[\d.]/.test(expr[pos]))pos++;if(st===pos)throw 0;return parseFloat(expr.slice(st,pos));};
+      try { const r = pE(); if (pos !== expr.length || Number.isNaN(r) || !Number.isFinite(r)) return null; return `Result: **${raw}** = **${fmtNum(r)}**`; } catch { return null; }
+    }
+
+    function smartReply(raw) {
+      const t = raw.trim(), l = t.toLowerCase();
+      const pctOf = l.match(/^(-?\d+(?:\.\d+)?)\s*%\s*of\s*(-?\d+(?:\.\d+)?)\??$/);
+      if (pctOf) return `**${fmtNum(+pctOf[1])}% of ${fmtNum(+pctOf[2])}** = **${fmtNum((+pctOf[1]/100)*+pctOf[2])}**`;
+      const conv = l.match(/^(-?\d+(?:\.\d+)?)\s*(km|mi|miles|m|cm|kg|lb|lbs|c|f)\s*(?:to|in)\s*(km|mi|miles|m|cm|kg|lb|lbs|c|f)\??$/);
+      if (conv) {
+        const v=+conv[1], f=conv[2]==='miles'?'mi':conv[2]==='lbs'?'lb':conv[2], to=conv[3]==='miles'?'mi':conv[3]==='lbs'?'lb':conv[3];
+        const map={'km_mi':v*0.621371,'mi_km':v*1.60934,'km_m':v*1000,'m_cm':v*100,'cm_m':v/100,'kg_lb':v*2.20462,'lb_kg':v*0.453592,'c_f':v*9/5+32,'f_c':(v-32)*5/9};
+        if (map[`${f}_${to}`] !== undefined) return `**${fmtNum(v)} ${f}** = **${fmtNum(map[`${f}_${to}`])} ${to}**`;
+      }
+      const m = evalMath(t); if (m) return m;
+      if (/^(hi|hello|hey|hii+|namaste)\b/.test(l)) return 'Hello! Ask me math, conversions, OOP, Python, AI, Science, Capitals, time/date, or GMU viva tips!';
+      if (l.includes('time') && !l.includes('real-time') && !l.includes('real time')) return `The current local time is **${formatTime()}**.`;
+      if (l.includes('date') || l.includes('today')) return `Today is **${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}**.`;
+      if (l.includes('chatroomid') || l.includes('room id')) return 'Deterministic `chatRoomId`: `[uid1, uid2]..sort().join("_")` — zero extra Firestore lookups!';
+      if (l.includes('viva') || l.includes('gmu') || l.includes('report')) return '**GMU Viva Highlights:**\n• Created by **Anil Kumar L** (`@the_pri_me`)\n• Aurora Ribbons & 3D Prism Flip Splash + Chime FX\n• Responsive Mobile & Laptop Split-Pane\n• Light / Black AMOLED glass themes\n• Real-time GPS location sharing (`geolocator`)!';
+      if (l.includes('oop')) return '**4 Pillars of OOP:** Encapsulation, Abstraction, Inheritance, Polymorphism.';
+      if (l.includes('python')) return '**Python:** `def is_pal(s): return s == s[::-1]`';
+      if (/\bjava\b/.test(l)) return '**Java:** `public static void main(String[] args)`';
+      if (/\b(api|apis|rest)\b/.test(l)) return '**REST API:** `GET`, `POST`, `PUT/PATCH`, `DELETE`.';
+      if (/\b(git|github)\b/.test(l)) return '**Git:** `status` → `add .` → `commit -m` → `pull` → `push`';
+      if (/\b(ai|chatgpt|gemini|llm)\b/.test(l) || l.includes('machine learning')) return '**AI, ML & LLMs:** AI automates reasoning, ML learns patterns from data, LLMs (ChatGPT, Gemini) use Transformers!';
+      if (l.includes('firebase') || l.includes('firestore')) return '**Firebase:** Auth + Cloud Firestore real-time NoSQL + Security Rules.';
+      if (l.includes('capital of')) {
+        const caps={india:'New Delhi',karnataka:'Bengaluru',usa:'Washington, D.C.',uk:'London',japan:'Tokyo',france:'Paris',germany:'Berlin',australia:'Canberra'};
+        for (const [k,v] of Object.entries(caps)) if (l.includes(k)) return `The capital of **${k[0].toUpperCase()+k.slice(1)}** is **${v}**.`;
+      }
+      if (l.includes('location') || l.includes('gps')) return 'Tap the **location pin icon** in the chat bar to share real live GPS coordinates!';
+      return `Got it: **"${t}"**!\nTry: \`(12 + 8) * 5\`, \`20% of 500\`, \`Explain OOP\`, \`Python example\`, \`What is AI?\`, \`Capital of India\`, or \`GMU viva tips\`.`;
+    }
+
+    function initialState() {
+      const me = { uid: 'uid_anilkumar', name: 'Anil Kumar L', username: 'the_pri_me', phone: '+91 98765 43210', email: 'anilkumar@gmu.edu.in' };
+      return {
+        me,
+        viewMode: 'laptop',
+        isDark: false,
+        soundOn: true,
+        screen: 'chat',
+        filter: 'all',
+        activeId: 'bot_quickbot',
+        groups: JSON.parse(JSON.stringify(INITIAL_GROUPS)),
+        peers: JSON.parse(JSON.stringify(INITIAL_PEERS)),
+        readIds: {},
+        typingIn: null,
+        island: null,
+        islandTimer: null,
+        replyTimer: null,
+        geoWatchId: null,
+        liveCoords: null,
+        locationError: null,
+        messages: {
+          [ [me.uid, 'bot_quickbot'].sort().join('_') ]: [
+            { senderId: 'bot_quickbot', senderName: 'QuickBot AI', text: 'Tap **Replay Splash + Chime** to see the brand-new **Aurora Ribbons & 3D Flip** animation! Click any chat on the left to open it instantly.', time: '10:15 AM' },
+          ],
+          'group_gmu_2026': [
+            { senderId: 'uid_priya', senderName: 'Priya Sharma', text: '@the_pri_me love the new 3D flip + staggered QuickChat letters!', time: '10:14 AM' },
+            { senderId: 'uid_rohan', senderName: 'Rohan Nair', text: 'Uploaded the project report below.', time: '10:15 AM', attachmentName: 'QuickChat_REPORT.pdf', attachmentExt: 'PDF', attachmentSize: '1.4 MB' },
+          ],
+          'group_dev_team': [{ senderId: 'uid_rohan', senderName: 'Rohan Nair', text: 'All unit tests passed with zero lint issues!', time: '09:50 AM' }],
+          [ [me.uid, 'uid_priya'].sort().join('_') ]: [{ senderId: 'uid_priya', senderName: 'Priya Sharma', text: 'Desktop split-pane opens every chat reliably at any width now!', time: '10:12 AM' }],
+          [ [me.uid, 'uid_aarav'].sort().join('_') ]: [{ senderId: 'uid_aarav', senderName: 'Aarav Rao', text: 'Try switching to Black Theme — looks crisp!', time: '09:45 AM' }],
+        },
+      };
+    }
+
+    let state = initialState();
+    const allItems = () => [...BOTS, ...state.groups.map(g => ({ ...g, unread: state.readIds[g.id] ? 0 : g.unread })), ...state.peers];
+    const totalUnread = () => allItems().reduce((s,i) => s + (i.unread || 0), 0);
+    const findItem = (id) => allItems().find(i => i.id === id) || BOTS[0];
+    const roomIdFor = (id) => id.startsWith('group_') ? id : [state.me.uid, id].sort().join('_');
+
+    function canShowSplitPane() {
+      const stage = document.getElementById('device-stage');
+      return state.viewMode === 'laptop' && stage.clientWidth >= 640;
+    }
+
+    function formatRich(text, isMe) {
+      let s = escapeHtml(text);
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/`([^`]+)`/g, (_, code) => `<code class="px-1 py-0.5 rounded text-[11px] font-mono ${isMe ? 'bg-white/20 text-white' : (state.isDark ? 'bg-white/15 text-indigo-200' : 'bg-indigo-100 text-indigo-900')}">${code}</code>`);
+      s = s.replace(/(@[a-zA-Z0-9._]+)/g, (m) => `<span class="font-extrabold ${isMe ? 'text-cyan-200' : 'text-pink-500'}">${m}</span>`);
+      return s.replace(/\n/g, '<br/>');
+    }
+
+    // NEW Animation: Aurora Ribbons + 3D Prism Flip + Letter-by-Letter Reveal
+    function playSplash(withSound = false) {
+      const ov = document.getElementById('splash-overlay');
+      ov.classList.remove('hidden', 'splash-out');
+      ov.style.background = 'linear-gradient(135deg, #05040E 0%, #100E2B 52%, #07091A 100%)';
+
+      const letters = 'QuickChat'.split('').map((ch, i) => {
+        const delay = 360 + (i * 55);
+        const col = i >= 5 ? '#67E8F9' : '#FFFFFF';
+        return `<span class="letter-anim" style="animation-delay:${delay}ms;color:${col}">${ch}</span>`;
+      }).join('');
+
+      ov.innerHTML = `
+        <div class="ribbon-1 absolute top-[14%] left-0 w-[125%] h-16 rounded-full pointer-events-none" style="background:linear-gradient(90deg,transparent,rgba(6,182,212,0.40),rgba(99,102,241,0.34),transparent)"></div>
+        <div class="ribbon-2 absolute bottom-[16%] right-0 w-[125%] h-14 rounded-full pointer-events-none" style="background:linear-gradient(90deg,transparent,rgba(236,72,153,0.32),rgba(139,92,246,0.36),transparent)"></div>
+        <div class="relative z-10 flex flex-col items-center">
+          <div class="prism-emblem w-24 h-24 rounded-[28px] flex items-center justify-center border border-white/50" style="background:linear-gradient(135deg,#06B6D4,#4F46E5,#EC4899);box-shadow:-6px 10px 32px rgba(6,182,212,0.35),6px 10px 32px rgba(236,72,153,0.30)">
+            <svg class="w-12 h-12 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
+          </div>
+          <div class="mt-6 text-4xl font-black tracking-wide">${letters}</div>
+          <div class="mt-2 text-xs text-white/70 tracking-wider">Real-Time Messaging &bull; Smart AI &bull; Live GPS</div>
+        </div>
+        <div class="absolute bottom-7 px-4 py-1.5 rounded-full text-xs text-white/80 z-10" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.20)">
+          Created by <strong class="text-cyan-200">Anil Kumar L</strong> &bull; <strong class="text-pink-300">@the_pri_me</strong>
+        </div>
+      `;
+
+      if (withSound) playLaunchChime();
+      const close = () => {
+        ov.classList.add('splash-out');
+        setTimeout(() => ov.classList.add('hidden'), 400);
+      };
+      ov.onclick = () => { playLaunchChime(); close(); };
+      clearTimeout(state.splashTimer);
+      state.splashTimer = setTimeout(close, 2250);
+    }
+
+    function showIsland(sender, initials, message, color, isMention = false, openId = null) {
+      clearTimeout(state.islandTimer);
+      state.island = { sender, initials, message: message.replace(/\*\*/g,'').replace(/`/g,''), color, isMention, time: formatTime(), openId };
+      renderIsland();
+      state.islandTimer = setTimeout(() => { state.island = null; renderIsland(); }, 3800);
+    }
+
+    function renderIsland() {
+      const el = document.getElementById('dynamic-island');
+      const unread = totalUnread();
+      if (!state.island) {
+        el.className = 'qc-island qc-island-idle pointer-events-auto cursor-pointer flex items-center justify-center px-3 overflow-hidden';
+        el.style.width = unread > 0 ? '148px' : '116px';
+        el.style.height = '28px';
+        el.style.borderRadius = '999px';
+        el.style.background = '';
+        el.style.border = '';
+        el.innerHTML = `<div class="flex items-center gap-1.5 text-[11px] font-bold whitespace-nowrap"><span class="w-2 h-2 rounded-full ${unread>0?'bg-emerald-500':'bg-indigo-500'}"></span><span>${unread>0?unread+' unread':'QuickChat'}</span></div>`;
+        el.onclick = null;
+        return;
+      }
+      const n = state.island;
+      el.style.width = canShowSplitPane() ? '356px' : '300px';
+      el.style.height = '56px';
+      el.style.borderRadius = '28px';
+      el.style.background = `linear-gradient(135deg, rgba(15,23,42,0.58), ${n.color}55)`;
+      el.style.border = '1px solid rgba(255,255,255,0.45)';
+      el.innerHTML = `<div class="flex items-center gap-2.5 w-full min-w-0 text-white"><div class="w-9 h-9 rounded-full shrink-0 flex items-center justify-center font-bold text-xs" style="background:${n.color}">${escapeHtml(n.initials)}</div><div class="flex-1 min-w-0 text-left"><div class="flex items-center gap-1"><span class="text-xs font-bold truncate">${escapeHtml(n.sender)}</span>${n.isMention?'<span class="px-1.5 py-0.5 rounded bg-pink-500 text-[9px] font-bold">@</span>':''}</div><div class="text-[11px] text-white/90 truncate">${escapeHtml(n.message)}</div></div><span class="text-[10px] text-white/75 shrink-0">${escapeHtml(n.time)}</span></div>`;
+      el.onclick = () => {
+        if (n.openId) { state.activeId = n.openId; state.readIds[n.openId] = true; state.screen = 'chat'; }
+        state.island = null;
+        render();
+      };
+    }
+
+    function toggleLiveLocation() {
+      if (state.geoWatchId !== null) {
+        navigator.geolocation.clearWatch(state.geoWatchId);
+        state.geoWatchId = null; state.liveCoords = null; state.locationError = null; render(); return;
+      }
+      state.locationError = null;
+      if (!navigator.geolocation) { state.locationError = 'Geolocation is not supported in this browser.'; render(); return; }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          state.liveCoords = { latitude, longitude, accuracy };
+          sendMsg('Live GPS location shared', { latitude, longitude, accuracy, isLiveLocation: true });
+          state.geoWatchId = navigator.geolocation.watchPosition(
+            (u) => { state.liveCoords = { latitude: u.coords.latitude, longitude: u.coords.longitude, accuracy: u.coords.accuracy }; render(); },
+            (err) => { state.locationError = `Live GPS update error: ${err.message}`; state.geoWatchId = null; render(); },
+            { enableHighAccuracy: true }
+          );
+        },
+        (err) => { state.locationError = `Location unavailable: ${err.message}. Allow GPS access to share live coordinates.`; render(); },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function generateQrSvg(seed) {
+      let h = 2166136261; for (let i=0;i<seed.length;i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+      const n = 21; let cells = '';
+      const finder=(r0,c0)=>{for(let r=0;r<7;r++)for(let c=0;c<7;c++)if(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4))cells+=`<rect x="${c0+c}" y="${r0+r}" width="0.92" height="0.92" rx="0.25" fill="#312E81"/>`;};
+      finder(0,0); finder(0,n-7); finder(n-7,0);
+      for (let r=0;r<n;r++) for (let c=0;c<n;c++) { if((r<8&&c<8)||(r<8&&c>=n-8)||(r>=n-8&&c<8))continue; h=Math.imul(h^(r*31+c*17),16777619); if((h>>>0)%2===0)cells+=`<rect x="${c}" y="${r}" width="0.88" height="0.88" rx="0.28" fill="#4338CA"/>`; }
+      return `<svg viewBox="-1 -1 23 23" class="w-40 h-40">${cells}</svg>`;
+    }
+
+    function openQrModal() {
+      const m = state.me, modal = document.getElementById('qr-modal');
+      modal.classList.remove('hidden');
+      modal.innerHTML = `<div class="w-full max-w-xs rounded-[28px] p-5 text-center space-y-3" style="background:${state.isDark?'rgba(17,24,39,0.94)':'rgba(255,255,255,0.95)'};border:1px solid rgba(255,255,255,0.22);color:${state.isDark?'#fff':'#1E1B4B'}">
+        <div class="text-lg font-extrabold">My QuickChat ID</div>
+        <div class="text-xs opacity-75">@${escapeHtml(m.username)} &bull; ${escapeHtml(m.name)}</div>
+        <div class="inline-block p-3 rounded-2xl bg-white shadow">${generateQrSvg(m.uid + m.username)}</div>
+        <div class="text-xs opacity-80">${escapeHtml(m.phone)} &bull; ${escapeHtml(m.email)}</div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="qr-copy" class="py-2 rounded-xl border border-indigo-400/50 text-xs font-semibold">Copy ID</button>
+          <button id="qr-close" class="py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Done</button>
+        </div>
+      </div>`;
+      document.getElementById('qr-close').onclick = () => modal.classList.add('hidden');
+      document.getElementById('qr-copy').onclick = () => showIsland('QuickChat ID', 'QR', `Copied quickchat://user/${m.uid}`, '#4F46E5');
+      modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+    }
+
+    function sidebarMarkup(isSplit) {
+      const items = allItems().filter(item => {
+        if (state.filter === 'unread') return (item.unread || 0) > 0;
+        if (state.filter === 'groups') return !!item.isGroup;
+        if (state.filter === 'mentions') return !!item.hasMention;
+        if (state.filter === 'bots') return !!item.isBot;
+        return true;
+      });
+      const unread = totalUnread();
+      const pills = [['all','All','#4F46E5',0],['unread','Unread','#EC4899',unread],['groups','Groups','#8B5CF6',0],['mentions','Mentions','#06B6D4',0],['bots','Bots','#14B8A6',0]];
+      return `
+        <div class="${isSplit?'pt-3':'pt-11'} px-3 space-y-2 shrink-0">
+          <div class="px-3 py-2 rounded-2xl qc-glass flex items-center gap-1.5">
+            <span class="text-base font-extrabold qc-heading flex-1 truncate">QuickChat</span>
+            <button id="sb-theme" title="Toggle Theme" class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${state.isDark?'bg-white/10 text-yellow-300':'bg-white/70 text-indigo-900'}">${state.isDark?'☀':'☾'}</button>
+            <button id="btn-qr" title="My QR ID" class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${state.isDark?'bg-white/10 text-indigo-300':'bg-white/70 text-indigo-600'}">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zm8-2v8h8V3h-8zm6 6h-4V5h4v4zM3 21h8v-8H3v8zm2-6h4v4H5v-4zm13-2h3v3h-3v-3zm-5 0h3v3h-3v-3zm0 5h3v3h-3v-3zm5 0h3v3h-3v-3z"/></svg>
+            </button>
+            <button id="btn-grp" title="New Group" class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${state.isDark?'bg-white/10 text-cyan-300':'bg-white/70 text-cyan-700'}">+</button>
+            <button id="btn-out" title="Logout" class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${state.isDark?'bg-white/10 text-white':'bg-white/70 text-indigo-950'}">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h5a2 2 0 012 2v1"/></svg>
+            </button>
+          </div>
+          <div class="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            ${pills.map(([id,label,color,cnt]) => {
+              const sel = state.filter === id;
+              return `<button data-filter="${id}" class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap flex items-center gap-1 ${sel?'text-white':'qc-glass qc-heading'}" style="${sel?`background:${color}`:''}">${label}${cnt>0?`<span class="px-1.5 rounded-full text-[9.5px] ${sel?'bg-white text-pink-600':'bg-pink-500 text-white'}">${cnt}</span>`:''}</button>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto px-3 py-2 space-y-2 no-scrollbar min-h-0">
+          ${items.map(item => {
+            const sel = isSplit && state.activeId === item.id;
+            return `<button type="button" data-open="${item.id}" style="${sel?`border-color:${item.color};background:${state.isDark?item.color+'40':'linear-gradient(135deg,rgba(255,255,255,0.92),'+item.color+'28)'}`:''}" class="open-row w-full text-left flex items-center gap-2.5 p-2.5 rounded-2xl qc-glass transition cursor-pointer">
+              <div class="w-9 h-9 rounded-full shrink-0 flex items-center justify-center font-bold text-xs text-white" style="background:${item.color}">${escapeHtml(item.initials)}</div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-1"><span class="text-xs font-bold qc-heading truncate">${escapeHtml(item.title)}</span>${item.isBot?`<span class="px-1 rounded text-[8.5px] font-extrabold" style="background:${item.color}30;color:${state.isDark?'#fff':item.color}">BOT</span>`:''}</div>
+                <div class="text-[11px] qc-muted truncate">${escapeHtml(item.subtitle)}</div>
+              </div>
+              <div class="flex flex-col items-end gap-1 shrink-0">
+                <span class="text-[9.5px] qc-muted">${escapeHtml(item.time)}</span>
+                <div class="flex gap-1">${item.hasMention?'<span class="px-1 rounded-full bg-cyan-500 text-white text-[9px] font-bold">@</span>':''}${(item.unread||0)>0?`<span class="px-1.5 rounded-full bg-pink-500 text-white text-[9.5px] font-bold">${item.unread}</span>`:''}</div>
+              </div>
+            </button>`;
+          }).join('')}
+          <div class="qc-glass rounded-2xl px-3 py-2 text-center text-[11px] qc-muted">
+            By <strong class="qc-heading">Anil Kumar L</strong> &bull; <strong class="text-pink-500">@the_pri_me</strong>
+          </div>
+        </div>`;
+    }
+
+    function chatPaneMarkup(isSplit) {
+      const item = findItem(state.activeId), roomId = roomIdFor(item.id), msgs = state.messages[roomId] || [], isTyping = state.typingIn === roomId;
+      return `
+        <div class="${isSplit?'pt-3':'pt-11'} px-3 shrink-0">
+          <div class="px-3 py-2 rounded-2xl qc-glass flex items-center gap-2.5">
+            ${!isSplit ? `<button type="button" id="c-back" class="w-7 h-7 rounded-full flex items-center justify-center qc-heading"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>` : ''}
+            <div class="w-9 h-9 rounded-full shrink-0 flex items-center justify-center font-bold text-xs text-white" style="background:${item.color}">${escapeHtml(item.initials)}</div>
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-bold qc-heading truncate">${escapeHtml(item.title)}</div>
+              <div class="text-[10.5px] truncate ${isTyping?'font-bold text-indigo-400':'qc-muted'}">${isTyping?'Thinking...':item.isBot?'Smart AI • Accurate answers':item.isGroup?`Group • ${item.members} members`:`@${escapeHtml(item.username)}`}</div>
+            </div>
+            ${item.isBot?`<span class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold shrink-0" style="background:${item.color}28;color:${state.isDark?'#fff':item.color}">SMART AI</span>`:''}
+          </div>
+        </div>
+        <div id="msg-scroll" class="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 no-scrollbar min-h-0">
+          ${msgs.map((m, idx) => {
+            const isMe = m.senderId === state.me.uid;
+            const mapsUrl = m.latitude != null ? `https://www.google.com/maps?q=${m.latitude},${m.longitude}` : '';
+            return `<div class="flex ${isMe?'justify-end':'justify-start'} ${idx===msgs.length-1?'msg-fade':''}">
+              <div class="max-w-[82%] px-3.5 py-2.5 rounded-[18px] text-[12.5px] leading-snug ${isMe?'qc-me-bubble':'qc-peer-bubble'}">
+                ${item.isGroup&&!isMe?`<div class="text-[10px] font-bold mb-0.5" style="color:${item.color}">${escapeHtml(m.senderName)}</div>`:''}
+                ${m.latitude != null ? `<a href="${mapsUrl}" target="_blank" rel="noopener" class="mb-1.5 p-2 rounded-xl flex items-center gap-2 ${isMe?'bg-white/20':'bg-emerald-500/15'} hover:opacity-90">
+                  <span class="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs font-bold shrink-0">GPS</span>
+                  <div class="min-w-0">
+                    <div class="text-[11px] font-bold">${m.isLiveLocation?'Live GPS Location':'Location Pin'}</div>
+                    <div class="text-[10px] font-mono opacity-80">${m.latitude.toFixed(5)}, ${m.longitude.toFixed(5)} (±${Math.round(m.accuracy||0)}m)</div>
+                  </div>
+                </a>` : ''}
+                ${m.attachmentName?`<div class="mb-1.5 p-2 rounded-xl flex items-center gap-2 ${isMe?'bg-white/20':'bg-indigo-500/15'}"><span class="px-1.5 py-1 rounded bg-indigo-600 text-white text-[9px] font-bold">${escapeHtml(m.attachmentExt||'FILE')}</span><div class="min-w-0"><div class="text-[11px] font-bold truncate">${escapeHtml(m.attachmentName)}</div><div class="text-[9.5px] opacity-75">${escapeHtml(m.attachmentSize||'')}</div></div></div>`:''}
+                <div>${formatRich(m.text, isMe)}</div>
+                <div class="text-[9.5px] mt-1 text-right opacity-70">${escapeHtml(m.time)}</div>
+              </div>
+            </div>`;
+          }).join('')}
+          ${isTyping?`<div class="flex justify-start msg-fade"><div class="px-3.5 py-2.5 rounded-[18px] qc-peer-bubble flex items-center gap-2"><span class="text-[11px] font-semibold" style="color:${item.color}">${escapeHtml(item.title)} is thinking</span><span class="flex gap-1"><span class="dot-pulse w-1.5 h-1.5 rounded-full" style="background:${item.color}"></span><span class="dot-pulse w-1.5 h-1.5 rounded-full" style="background:${item.color}"></span><span class="dot-pulse w-1.5 h-1.5 rounded-full" style="background:${item.color}"></span></span></div></div>`:''}
+        </div>
+        ${state.locationError ? `<div role="alert" class="mx-3 mb-1.5 px-3 py-2 rounded-xl bg-red-500/20 border border-red-500/50 text-[11px] flex items-center justify-between gap-2 shrink-0"><span>${escapeHtml(state.locationError)}</span><button id="loc-err-close" class="font-bold">✕</button></div>` : ''}
+        ${state.geoWatchId !== null && state.liveCoords ? `<div class="mx-3 mb-1.5 px-3 py-1.5 rounded-full qc-glass border-emerald-500/60 text-[11px] flex items-center justify-between shrink-0"><span>Sharing live GPS: <code>${state.liveCoords.latitude.toFixed(5)}, ${state.liveCoords.longitude.toFixed(5)}</code></span><button id="loc-stop" class="font-bold text-red-500">Stop</button></div>` : ''}
+        ${item.isBot ? `<div class="px-3 pb-1 flex gap-1.5 overflow-x-auto no-scrollbar shrink-0">${QUICK_PROMPTS.map(p=>`<button type="button" data-prompt="${escapeHtml(p)}" class="prompt-chip px-2.5 py-1 rounded-full qc-glass text-[10.5px] font-semibold qc-heading whitespace-nowrap">${escapeHtml(p)}</button>`).join('')}</div>` : ''}
+        <form id="c-form" class="p-3 pt-1 shrink-0">
+          <div class="p-1.5 rounded-full qc-glass flex items-center gap-1">
+            <button type="button" id="c-attach" title="Attach file" class="w-8 h-8 rounded-full flex items-center justify-center text-indigo-500 shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg></button>
+            <button type="button" id="c-loc" title="Share live GPS location" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${state.geoWatchId!==null?'text-emerald-500':'text-cyan-500'}"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg></button>
+            <button type="button" id="c-mention" title="Mention" class="w-8 h-8 rounded-full flex items-center justify-center text-pink-500 font-bold text-sm shrink-0">@</button>
+            <input id="c-input" autocomplete="off" placeholder="Ask AI or message..." class="flex-1 min-w-0 bg-transparent text-xs qc-heading placeholder:opacity-50 outline-none" />
+            <button type="submit" class="w-8 h-8 rounded-full flex items-center justify-center text-white shrink-0" style="background:linear-gradient(135deg,#4F46E5,#06B6D4)"><svg class="w-4 h-4 translate-x-[1px]" fill="currentColor" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+          </div>
+        </form>`;
+    }
+
+    function bindSidebarEvents() {
+      const th = document.getElementById('sb-theme'); if (th) th.onclick = () => { state.isDark = !state.isDark; render(); };
+      const qr = document.getElementById('btn-qr'); if (qr) qr.onclick = openQrModal;
+      const out = document.getElementById('btn-out'); if (out) out.onclick = () => { state.screen = 'login'; render(); };
+      const grp = document.getElementById('btn-grp'); if (grp) grp.onclick = () => {
+        const id = 'group_' + Date.now();
+        state.groups.unshift({ id, title: 'Flutter Study Squad', username: 'everyone', subtitle: 'Group created • Say hello!', initials: 'FS', color: '#EC4899', isGroup: true, unread: 1, members: 4, time: 'now' });
+        state.messages[id] = [{ senderId: 'uid_priya', senderName: 'Priya Sharma', text: 'Welcome to Flutter Study Squad!', time: formatTime() }];
+        state.activeId = id;
+        state.screen = 'chat';
+        showIsland('Flutter Study Squad', 'FS', 'New group created!', '#EC4899', false, id);
+        render();
+      };
+      document.querySelectorAll('.filter-pill').forEach(b => b.onclick = () => { state.filter = b.dataset.filter; render(); });
+      document.querySelectorAll('.open-row').forEach(b => b.onclick = () => {
+        state.activeId = b.dataset.open;
+        state.readIds[state.activeId] = true;
+        state.screen = 'chat';
+        render();
+        const inp = document.getElementById('c-input');
+        if (inp) inp.focus();
+      });
+    }
+
+    function bindChatEvents(hadFocus, draftVal) {
+      const scroller = document.getElementById('msg-scroll'); if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      const inp = document.getElementById('c-input'); if (inp) { if (draftVal) inp.value = draftVal; if (hadFocus) inp.focus(); }
+      const back = document.getElementById('c-back'); if (back) back.onclick = () => { state.screen = 'users'; render(); };
+      const men = document.getElementById('c-mention'); if (men) men.onclick = () => { const it = findItem(state.activeId); inp.value += (inp.value && !inp.value.endsWith(' ') ? ' ' : '') + '@' + (it.username || 'everyone') + ' '; inp.focus(); };
+      const att = document.getElementById('c-attach'); if (att) att.onclick = () => document.getElementById('file-input').click();
+      const loc = document.getElementById('c-loc'); if (loc) loc.onclick = toggleLiveLocation;
+      const locStop = document.getElementById('loc-stop'); if (locStop) locStop.onclick = toggleLiveLocation;
+      const locErr = document.getElementById('loc-err-close'); if (locErr) locErr.onclick = () => { state.locationError = null; render(); };
+      document.querySelectorAll('.prompt-chip').forEach(btn => btn.onclick = () => sendMsg(btn.dataset.prompt));
+      const form = document.getElementById('c-form'); if (form) form.onsubmit = (e) => {
+        e.preventDefault();
+        const text = inp.value.trim(); if (!text) return;
+        inp.value = ''; sendMsg(text);
+        const ni = document.getElementById('c-input'); if (ni) ni.focus();
+      };
+    }
+
+    function renderAuth(isSignup) {
+      document.getElementById('app-root').innerHTML = `
+        <div class="flex-1 flex items-center justify-center p-5 pt-12">
+          <div class="w-full max-w-sm rounded-[26px] qc-glass p-5 space-y-2.5 text-center">
+            <div class="mx-auto w-12 h-12 rounded-2xl flex items-center justify-center text-white" style="background:linear-gradient(135deg,#06B6D4,#4F46E5,#EC4899)">
+              <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
+            </div>
+            <h2 class="text-2xl font-extrabold qc-heading">QuickChat</h2>
+            <p class="text-[11.5px] qc-muted">${isSignup?'Create your profile & get your QR ID':'Login with Email, @username, or Phone Number'}</p>
+            <div class="text-left space-y-2 pt-1">
+              ${isSignup?`<input value="${escapeHtml(state.me.name)}" class="w-full px-3 py-2 rounded-xl qc-input text-xs outline-none"/><div class="grid grid-cols-2 gap-2"><input value="${escapeHtml(state.me.username)}" class="w-full px-3 py-2 rounded-xl qc-input text-xs outline-none"/><input value="${escapeHtml(state.me.phone)}" class="w-full px-3 py-2 rounded-xl qc-input text-xs outline-none"/></div>`:''}
+              <input value="${escapeHtml(isSignup?state.me.email:'@'+state.me.username)}" class="w-full px-3 py-2 rounded-xl qc-input text-xs outline-none"/>
+              <input type="password" value="••••••••" class="w-full px-3 py-2 rounded-xl qc-input text-xs outline-none"/>
+              <button id="f-submit" class="w-full py-2.5 rounded-xl text-white text-xs font-bold" style="background:linear-gradient(135deg,#4F46E5,#06B6D4)">${isSignup?'Create Account':'Login'}</button>
+            </div>
+            <div class="text-xs qc-muted pt-1">${isSignup?'Already have an account?':"Don't have an account?"} <button id="f-toggle" class="font-bold text-indigo-400 ml-1">${isSignup?'Login':'Sign Up'}</button></div>
+            <div class="text-[11px] qc-muted pt-2 border-t border-white/15">Created by <strong class="qc-heading">Anil Kumar L</strong> &bull; <strong class="text-pink-500">@the_pri_me</strong></div>
+          </div>
+        </div>`;
+      document.getElementById('f-toggle').onclick = () => { state.screen = isSignup ? 'login' : 'signup'; render(); };
+      document.getElementById('f-submit').onclick = () => { state.screen = 'chat'; render(); showIsland('Welcome!', 'AK', `Signed in as @${state.me.username}`, '#6366F1'); };
+    }
+
+    function render() {
+      const stage = document.getElementById('device-stage');
+      const isLaptop = state.viewMode === 'laptop';
+      stage.className = `${state.isDark ? 'stage-dark' : 'stage-light'} relative overflow-hidden transition-all duration-300`;
+      stage.style.maxWidth = isLaptop ? '1120px' : '376px';
+      stage.style.borderRadius = isLaptop ? '28px' : '40px';
+      const isSplit = canShowSplitPane();
+
+      document.getElementById('view-badge').textContent = isSplit
+        ? 'Split-Pane Active'
+        : (isLaptop ? 'Compact Laptop (Tap chat to open full)' : 'Mobile View');
+      document.getElementById('theme-toggle-btn').textContent = state.isDark ? 'Light Theme' : 'Black Theme';
+      document.getElementById('sound-toggle-btn').textContent = state.soundOn ? 'Sound: On' : 'Sound: Off';
+      document.getElementById('mode-laptop').className = isLaptop ? 'px-3 py-1.5 rounded-full font-semibold bg-indigo-600 text-white' : 'px-3 py-1.5 rounded-full font-semibold text-[var(--muted-foreground)]';
+      document.getElementById('mode-mobile').className = !isLaptop ? 'px-3 py-1.5 rounded-full font-semibold bg-indigo-600 text-white' : 'px-3 py-1.5 rounded-full font-semibold text-[var(--muted-foreground)]';
+      document.querySelectorAll('.nav-pill').forEach(btn => {
+        const active = btn.dataset.nav === state.screen;
+        btn.className = active ? 'nav-pill px-3 py-1 rounded-full bg-indigo-600 text-white border border-indigo-600 font-medium' : 'nav-pill px-3 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] font-medium';
+      });
+
+      const prevInput = document.getElementById('c-input');
+      const hadFocus = document.activeElement === prevInput;
+      const draftVal = prevInput ? prevInput.value : '';
+      const root = document.getElementById('app-root');
+
+      if (state.screen === 'login') renderAuth(false);
+      else if (state.screen === 'signup') renderAuth(true);
+      else if (isSplit) {
+        root.innerHTML = `<div class="flex-1 p-3 sm:p-4 pt-12 min-h-0 min-w-0">
+          <div class="h-full rounded-[24px] qc-window overflow-hidden laptop-grid">
+            <div class="flex flex-col min-h-0 min-w-0">${sidebarMarkup(true)}</div>
+            <div class="qc-divider"></div>
+            <div class="flex flex-col min-h-0 min-w-0">${chatPaneMarkup(true)}</div>
+          </div>
+        </div>`;
+        bindSidebarEvents();
+        bindChatEvents(hadFocus, draftVal);
+      } else if (state.screen === 'users') {
+        root.innerHTML = `<div class="flex-1 flex flex-col min-h-0 min-w-0">${sidebarMarkup(false)}</div>`;
+        bindSidebarEvents();
+      } else {
+        root.innerHTML = `<div class="flex-1 flex flex-col min-h-0 min-w-0">${chatPaneMarkup(false)}</div>`;
+        bindChatEvents(hadFocus, draftVal);
+      }
+      renderIsland();
+    }
+
+    function sendMsg(text, extra = null) {
+      const item = findItem(state.activeId), roomId = roomIdFor(item.id);
+      if (!state.messages[roomId]) state.messages[roomId] = [];
+      state.messages[roomId].push({ senderId: state.me.uid, senderName: state.me.name, text, time: formatTime(), ...(extra || {}) });
+      state.typingIn = roomId;
+      render();
+      const reply = extra && extra.latitude != null
+        ? `Live GPS pinned at **${extra.latitude.toFixed(5)}, ${extra.longitude.toFixed(5)}** (±${Math.round(extra.accuracy||0)}m).`
+        : extra && extra.attachmentName
+        ? `Received **"${extra.attachmentName}"** (${extra.attachmentSize})!`
+        : smartReply(text);
+      clearTimeout(state.replyTimer);
+      state.replyTimer = setTimeout(() => {
+        state.typingIn = null;
+        state.messages[roomId].push({ senderId: item.isGroup ? 'uid_priya' : item.id, senderName: item.isGroup ? 'Priya Sharma' : item.title, text: reply, time: formatTime() });
+        showIsland(item.isGroup ? 'Priya Sharma' : item.title, item.isGroup ? 'PS' : item.initials, reply, item.color, text.includes('@'), item.id);
+        render();
+      }, 520);
+    }
+
+    document.getElementById('file-input').onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      sendMsg('Shared attachment', { attachmentName: f.name, attachmentExt: (f.name.split('.').pop()||'FILE').toUpperCase(), attachmentSize: formatBytes(f.size) });
+      e.target.value = '';
+    };
+    document.getElementById('mode-laptop').onclick = () => { state.viewMode = 'laptop'; state.screen = 'chat'; render(); };
+    document.getElementById('mode-mobile').onclick = () => { state.viewMode = 'mobile'; render(); };
+    document.getElementById('theme-toggle-btn').onclick = () => { state.isDark = !state.isDark; render(); };
+    document.getElementById('sound-toggle-btn').onclick = () => { state.soundOn = !state.soundOn; render(); };
+    document.getElementById('replay-splash-btn').onclick = () => playSplash(true);
+    document.getElementById('jump-qr-btn').onclick = openQrModal;
+    document.getElementById('test-island-btn').onclick = () => showIsland('Anil Kumar L', 'AK', '@the_pri_me • QuickChat glass island ready!', '#6366F1', true, state.activeId);
+    document.querySelectorAll('.nav-pill').forEach(b => b.onclick = () => { state.screen = b.dataset.nav; render(); });
+    window.addEventListener('resize', () => render());
+
+    render();
+    playSplash(false);
+  </script>
+</body>
+</html>
