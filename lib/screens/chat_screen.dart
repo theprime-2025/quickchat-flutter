@@ -46,6 +46,7 @@ class ChatScreen extends StatefulWidget {
     this.isBot = false,
     this.memberCount = 2,
     this.accentColor = const Color(0xFF4F46E5),
+    this.embedded = false,
   });
 
   final String peerUid;
@@ -55,6 +56,7 @@ class ChatScreen extends StatefulWidget {
   final bool isBot;
   final int memberCount;
   final Color accentColor;
+  final bool embedded;
 
   /// Generates a deterministic chat room ID regardless of argument order.
   static String buildChatRoomId(String uid1, String uid2) {
@@ -329,13 +331,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = MediaQuery.paddingOf(context).top;
+    final topPadding = widget.embedded ? 8.0 : MediaQuery.paddingOf(context).top;
     final collectionPath = widget.isGroup ? 'groups' : 'chats';
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      body: GlassBackground(
-        child: Stack(
+    final content = Stack(
           children: [
             Column(
               children: [
@@ -561,15 +560,18 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                     child: Row(
                       children: [
-                        IconButton(
-                          tooltip: 'Back',
-                          icon: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            size: 19,
-                            color: Color(0xFF1E1B4B),
-                          ),
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
+                        if (!widget.embedded)
+                          IconButton(
+                            tooltip: 'Back',
+                            icon: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 19,
+                              color: Color(0xFF1E1B4B),
+                            ),
+                            onPressed: () => Navigator.of(context).pop(),
+                          )
+                        else
+                          const SizedBox(width: 8),
                         Container(
                           width: 38,
                           height: 38,
@@ -643,8 +645,13 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
           ],
-        ),
-      ),
+        );
+
+    if (widget.embedded) return content;
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      body: GlassBackground(child: content),
     );
   }
 }

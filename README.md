@@ -8,8 +8,10 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 
 ## Features
 
+- **Cinematic Launch Splash Animation** (`lib/screens/splash_screen.dart`) inspired by JioHotstar/YouTube: deep aurora stage, expanding radial glow ring, spring-pop logo with diagonal shimmer sweep, wordmark reveal, and glowing progress bar.
+- **Responsive Mobile + Laptop / Desktop Version** (`lib/screens/responsive_home.dart`): automatically renders a single-pane inbox on phones (`< 820px`) and a wide two-pane frosted Liquid Glass split-screen window (Inbox sidebar + live Chat workspace) on laptops/tablets (`>= 820px`).
 - **Animated Colorful Liquid Glass UI** using real-time `BackdropFilter` blur, smoothly drifting indigo/cyan/pink/violet/teal radial orbs (`lib/widgets/glass_surface.dart`), staggered list entrances, pop-in chat bubbles, and slide/fade route transitions.
-- **Animated Dynamic Island Notifications** (`lib/widgets/dynamic_island.dart`) expanding smoothly for incoming messages, `@mentions`, group alerts, and bot replies with sender avatar and timestamps.
+- **Transparent Glass Dynamic Island Notifications** (`lib/widgets/dynamic_island.dart`) built with `BackdropFilter` blur and translucent tinted gradients, expanding smoothly for incoming messages, `@mentions`, group alerts, and bot replies.
 - **Username, Phone Number & Email Auth** supporting login by email, `@username`, or phone number with smooth animated form transitions.
 - **My QuickChat ID QR Code** (`lib/widgets/qr_id_sheet.dart`) via `qr_flutter` inside the main screen with scale-in animation and Copy ID action.
 - **Smart AI Bots & Typing Indicator** (`lib/services/bot_service.dart`, `lib/widgets/typing_indicator.dart`) — *QuickBot AI*, *StudyBot GMU*, and *CodeBot Dart* with animated 3-dot thinking indicator, quick-ask prompt chips, bold/code markdown formatting, and accurate answers for math (`(12+8)*5`, `sqrt(144)`, `20% of 500`), unit conversions, OOP/DBMS/DSA/Python/Java/Flutter/AI, Science, Capitals, Time/Date, and GMU viva Q&A.
@@ -33,7 +35,7 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 
 | Layer | Technology / Package | Version / Service |
 | --- | --- | --- |
-| Frontend Framework | Flutter | 3.50.0 (Material 3 + `material_ui`) |
+| Frontend Framework | Flutter | 3.50.0 (Mobile, Web & Desktop) |
 | Language | Dart | ^3.14.0 |
 | Firebase Core | `firebase_core` | ^5.3.0 |
 | Authentication | `firebase_auth` | ^7.2.0 (Email / Username / Phone lookup) |
@@ -47,22 +49,24 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 ```text
 quickchat-flutter/
 ├── lib/
-│   ├── main.dart                 # Firebase init, Material 3 indigo theme, AuthGate
+│   ├── main.dart                  # Firebase init, SplashScreen -> AuthGate -> ResponsiveHome
 │   ├── services/
-│   │   └── bot_service.dart      # Smart AI engine (math, CS, AI, GK, viva)
+│   │   └── bot_service.dart       # Smart AI engine (math, CS, AI, GK, viva)
 │   ├── widgets/
-│   │   ├── glass_surface.dart    # Animated colorful GlassBackground & GlassContainer
-│   │   ├── dynamic_island.dart   # Animated Dynamic Island notification pill
-│   │   ├── typing_indicator.dart # 3-dot bouncing glass typing indicator bubble
-│   │   └── qr_id_sheet.dart      # Animated scannable QuickChat QR ID modal
+│   │   ├── glass_surface.dart     # Animated colorful GlassBackground & GlassContainer
+│   │   ├── dynamic_island.dart    # Transparent frosted glass Dynamic Island pill
+│   │   ├── typing_indicator.dart  # 3-dot bouncing glass typing indicator bubble
+│   │   └── qr_id_sheet.dart       # Animated scannable QuickChat QR ID modal
 │   └── screens/
-│       ├── auth_screen.dart      # Username, phone, email auth & animations
-│       ├── users_screen.dart     # Filters (All/Unread/Groups/Mentions/Bots), QR & groups
-│       └── chat_screen.dart      # 1-to-1, groups, bots, markdown, prompts & files
+│       ├── splash_screen.dart     # JioHotstar/YouTube-style launch splash animation
+│       ├── auth_screen.dart       # Username, phone, email auth & animations
+│       ├── responsive_home.dart   # Auto mobile single-pane / laptop split-pane
+│       ├── users_screen.dart      # Filters (All/Unread/Groups/Mentions/Bots), QR & groups
+│       └── chat_screen.dart       # 1-to-1, groups, bots, markdown, prompts & files
 ├── screenshots/
-│   └── README.md                 # Required screenshot checklist
+│   └── README.md                  # Required screenshot checklist
 ├── test/
-│   └── widget_test.dart          # Unit tests for room ID, math, AI, mentions & sizes
+│   └── widget_test.dart           # Unit tests for room ID, math, AI, mentions & sizes
 ├── pubspec.yaml                  # Project dependencies
 ├── .gitignore                    # Standard Flutter ignores + optional secrets
 ├── README.md                     # Project overview & setup guide
