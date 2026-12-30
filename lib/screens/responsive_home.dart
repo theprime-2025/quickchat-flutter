@@ -91,7 +91,10 @@ class _ResponsiveHomeState extends State<ResponsiveHome> {
                       child: Row(
                         children: [
                           SizedBox(
-                            width: 360,
+                            width: (constraints.maxWidth * 0.34).clamp(
+                              260.0,
+                              350.0,
+                            ),
                             child: UsersScreen(
                               embedded: true,
                               selectedChatId: _selected.id,
