@@ -3,16 +3,16 @@
 A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, **Firebase Authentication**, and **Cloud Firestore**.
 
 - **Repository:** https://github.com/theprime-2025/quickchat-flutter
-- **Download Android APK:** [Latest Release (`QuickChat-release.apk`)](https://github.com/theprime-2025/quickchat-flutter/releases)
+- **Download Android APK:** [Download `QuickChat-release.apk` (v1.0.0, 50 MB)](https://github.com/theprime-2025/quickchat-flutter/releases/download/v1.0.0/QuickChat-release.apk) | [Release Page (`v1.0.0`)](https://github.com/theprime-2025/quickchat-flutter/releases/tag/v1.0.0)
 - **Academic Project Report:** [REPORT.md](./REPORT.md)
 - **Created by:** **Anil Kumar L** (`@the_pri_me`) — GM University, Academic Year 2026–2027
 
-![QuickChat Liquid Glass Showcase](screenshots/liquid_glass_showcase.png)
+![QuickChat Laptop Split-Pane View](screenshots/laptop_view.png)
 
 ## Features
 
 - **Light & Black (AMOLED Dark) Glass Themes** (`lib/services/theme_controller.dart`) — instant Sun/Moon toggle across login, inbox, desktop split-pane, QR sheet, chat bubbles, and Dynamic Island.
-- **Calm Minimal Launch Splash + Sound FX** (`lib/screens/splash_screen.dart`, `assets/sounds/launch_chime.wav`) — clean fade/aperture line reveal with a soft Cmaj9 harmonic chime via `audioplayers`.
+- **Aurora Ribbons & 3D Flip Launch Splash + Sound FX** (`lib/screens/splash_screen.dart`, `assets/sounds/launch_chime.wav`) — 3D emblem flip with staggered `QuickChat` letter reveal and a soft Cmaj9 harmonic chime via `audioplayers`.
 - **Responsive Mobile + Laptop / Desktop Version** (`lib/screens/responsive_home.dart`) — seamless single-pane mobile navigation (`< 820px`) and instant-switching two-pane frosted glass laptop layout (`>= 820px`).
 - **Real-Time Live GPS Location Sharing** (`geolocator`) — shares actual device/browser GPS coordinates with live movement updates, `Stop` control, and clear permission/error banners (never mocks coordinates).
 - **Transparent Glass Dynamic Island Notifications** (`lib/widgets/dynamic_island.dart`) — frosted `BackdropFilter` translucent notification pill adapting to Light & Black themes.
@@ -25,15 +25,23 @@ A real-time, cross-platform 1-to-1 chatting application built with **Flutter**, 
 
 ## Screenshots
 
-| Login Screen | Sign Up Screen | Users List |
-| :---: | :---: | :---: |
-| ![Login Screen](screenshots/login.png) | ![Sign Up Screen](screenshots/signup.png) | ![Users List](screenshots/users_list.png) |
+*All screenshots below are captured directly from the latest QuickChat Liquid Glass interactive demo (`splash.png`, `login.png`, `users_list.png`, `signup.png`, `chat_room.png`, `laptop_view.png`, `dark_theme.png`).*
 
-| Chat Room | Firestore Console | GitHub Repository |
+| Splash (Aurora 3D Flip) | Login Screen | Sign Up Screen |
 | :---: | :---: | :---: |
-| ![Chat Room](screenshots/chat_room.png) | ![Firestore Console](screenshots/firestore_console.png) | ![GitHub Repository](screenshots/github_repo.png) |
+| ![Splash Screen](screenshots/splash.png) | ![Login Screen](screenshots/login.png) | ![Sign Up Screen](screenshots/signup.png) |
 
-> See [`screenshots/README.md`](screenshots/README.md) for the exact list of required screenshot filenames.
+| Users & Bots Inbox | Smart AI Chat Room |
+| :---: | :---: |
+| ![Users List](screenshots/users_list.png) | ![Chat Room](screenshots/chat_room.png) |
+
+### Laptop Split-Pane — AMOLED Black Theme
+
+![QuickChat AMOLED Black Theme](screenshots/dark_theme.png)
+
+> **Pending live captures:** `screenshots/firestore_console.png` (Firebase Console after running `flutterfire configure` locally) and `screenshots/github_repo.png` are not yet added — see [`screenshots/README.md`](screenshots/README.md).
+>
+> **Note on the APK:** The pre-built `QuickChat-release.apk` runs in **offline preview mode** (Smart AI bots, Light/Black themes, QR ID, laptop split-pane, attachments, and splash chime work immediately) until you add your own `google-services.json` via `flutterfire configure` and rebuild locally for live Firebase Auth & Firestore sync.
 
 ## Tech Stack
 

@@ -189,42 +189,44 @@ Capture each screenshot after configuring Firebase and running the app, then sav
 ### Figure 1: Login Screen
 ![Figure 1: QuickChat Login Screen](screenshots/login.png)
 
-*Figure 1: QuickChat Login screen featuring the Material 3 indigo branding header, email and password fields with visibility toggle, form validation, Login button, and link to switch to Sign Up mode.*
+*Figure 1: Latest QuickChat Liquid Glass Login screen supporting email, `@username`, or phone number login, featuring the transparent frosted Dynamic Island indicator and creator highlight (`Created by Anil Kumar L • @the_pri_me`).*
 
 ---
 
 ### Figure 2: Sign Up Screen
 ![Figure 2: QuickChat Sign Up Screen](screenshots/signup.png)
 
-*Figure 2: QuickChat Sign Up screen displaying the additional Full Name field required to create a Firebase Authentication account and store the user's profile (`uid`, `name`, `email`, `createdAt`) in the Firestore `users` collection.*
+*Figure 2: Latest QuickChat Liquid Glass Sign Up screen displaying full name, `@username`, phone number, email, and password fields to create a user profile and QuickChat QR ID.*
 
 ---
 
-### Figure 3: Users List Screen
+### Figure 3: Users & Bots Inbox Screen
 ![Figure 3: QuickChat Users List Screen](screenshots/users_list.png)
 
-*Figure 3: Live users directory streaming all other registered accounts from Cloud Firestore, rendering uppercase `CircleAvatar` initials, user display names, email addresses, and a confirmation-guarded logout action in the app bar.*
+*Figure 3: Inbox screen displaying Smart AI bots (`QuickBot AI`, `StudyBot GMU`, `CodeBot Dart`), group chats with unread/mention badges, registered user contacts, filter pills (`All`, `Unread`, `Groups`, `Mentions`, `Bots`), Dark/Light theme toggle, QR ID button, and creator pill.*
 
 ---
 
-### Figure 4: Real-Time 1-to-1 Chat Room
+### Figure 4: Smart AI Chat Room & Responsive Laptop View
 ![Figure 4: QuickChat Chat Room Screen](screenshots/chat_room.png)
 
-*Figure 4: Active 1-to-1 conversation screen showing right-aligned indigo sent bubbles, left-aligned light received bubbles, formatted timestamps, and the rounded bottom message input bar with send button.*
+![Figure 4b: QuickChat Responsive Laptop Split-Pane View](screenshots/laptop_view.png)
+
+*Figure 4: Active chat room showing Smart AI math and OOP answers with quick-ask chips, timestamps, and live GPS/attachment controls, alongside the responsive Laptop split-pane view (`>= 820px`) with a PDF attachment card and `@mention` highlight.*
 
 ---
 
-### Figure 5: Cloud Firestore Console
-![Figure 5: Firebase Cloud Firestore Console](screenshots/firestore_console.png)
+### Figure 5: Cloud Firestore Console *(Pending Live Capture)*
+> `[Insert local capture: screenshots/firestore_console.png]`
 
-*Figure 5: Firebase Console verifying the live `users` collection documents and the `chats/{chatRoomId}/messages` subcollection populated with `senderId`, `receiverId`, `text`, and server-generated `timestamp` fields.*
+*Figure 5: Capture from the Firebase Console after running `flutterfire configure` locally to verify the live `users` collection documents and `chats/{chatRoomId}/messages` subcollection.*
 
 ---
 
-### Figure 6: GitHub Repository
-![Figure 6: QuickChat GitHub Repository](screenshots/github_repo.png)
+### Figure 6: GitHub Repository *(Pending Live Capture)*
+> `[Insert local capture: screenshots/github_repo.png]`
 
-*Figure 6: Published project repository hosted at `https://github.com/theprime-2025/quickchat-flutter` containing the Flutter source code, documentation, `.gitignore`, screenshots folder, and project report.*
+*Figure 6: Capture of the published project repository hosted at `https://github.com/theprime-2025/quickchat-flutter` containing the Flutter source code, documentation, `.gitignore`, screenshots folder, Android APK release (`v1.0.0`), and project report.*
 
 ---
 
