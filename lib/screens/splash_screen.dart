@@ -6,13 +6,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/theme_controller.dart';
 
-/// Cinematic JioHotstar/YouTube-style launch splash animation featuring:
-/// - Deep midnight-indigo aurora stage with pulsing ambient glow
-/// - Expanding cyan/indigo/pink shockwave ring
-/// - Spring-pop gradient QuickChat logo with diagonal light-sweep shimmer
-/// - Animated wordmark reveal with tightening letter spacing
-/// - Glowing loading bar + soft harmonic launch chime FX
-/// - Highlighted creator badge (`Anil Kumar L • @the_pri_me`)
+/// Fresh cinematic launch animation: **Aurora Ribbons & 3D Emblem Flip**.
+/// Features twin sweeping aurora silk ribbons, a smooth 3D Y-axis perspective
+/// flip revealing the QuickChat emblem, staggered letter-by-letter wordmark
+/// rise, soft Cmaj9 launch chime FX, and creator highlight (`Anil Kumar L`).
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key, required this.nextScreen});
 
@@ -23,96 +20,49 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen>
-    with TickerProviderStateMixin {
-  late final AnimationController _introController;
-  late final AnimationController _pulseController;
+    with SingleTickerProviderStateMixin {
+  static const String _wordmark = 'QuickChat';
+
+  late final AnimationController _controller;
   AudioPlayer? _audioPlayer;
   Timer? _navTimer;
 
-  late final Animation<double> _ringScale;
-  late final Animation<double> _ringOpacity;
-  late final Animation<double> _logoScale;
-  late final Animation<double> _logoOpacity;
-  late final Animation<double> _shimmerPos;
-  late final Animation<double> _titleOpacity;
-  late final Animation<Offset> _titleSlide;
-  late final Animation<double> _progressWidth;
+  late final Animation<double> _ribbonSlide;
+  late final Animation<double> _flipAngle;
+  late final Animation<double> _emblemOpacity;
+  late final Animation<double> _metaOpacity;
 
   @override
   void initState() {
     super.initState();
 
-    _introController = AnimationController(
+    _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    );
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
-
-    _ringScale = Tween<double>(begin: 0.25, end: 2.25).animate(
-      CurvedAnimation(
-        parent: _introController,
-        curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
-      ),
-    );
-    _ringOpacity = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: 0.78), weight: 30),
-      TweenSequenceItem(tween: Tween(begin: 0.78, end: 0.0), weight: 70),
-    ]).animate(
-      CurvedAnimation(
-        parent: _introController,
-        curve: const Interval(0.0, 0.75, curve: Curves.easeOut),
-      ),
+      duration: const Duration(milliseconds: 2100),
     );
 
-    _logoScale = Tween<double>(begin: 0.28, end: 1.0).animate(
+    _ribbonSlide = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.85, curve: Curves.easeOutCubic),
+    );
+    _flipAngle = Tween<double>(begin: -math.pi * 0.65, end: 0.0).animate(
       CurvedAnimation(
-        parent: _introController,
-        curve: const Interval(0.05, 0.52, curve: Curves.easeOutBack),
+        parent: _controller,
+        curve: const Interval(0.05, 0.56, curve: Curves.easeOutCubic),
       ),
     );
-    _logoOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _introController,
-        curve: const Interval(0.05, 0.30, curve: Curves.easeIn),
-      ),
+    _emblemOpacity = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.02, 0.30, curve: Curves.easeIn),
     );
-
-    _shimmerPos = Tween<double>(begin: -1.4, end: 1.8).animate(
-      CurvedAnimation(
-        parent: _introController,
-        curve: const Interval(0.32, 0.78, curve: Curves.easeInOut),
-      ),
-    );
-
-    _titleOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _introController,
-        curve: const Interval(0.38, 0.72, curve: Curves.easeOut),
-      ),
-    );
-    _titleSlide = Tween<Offset>(
-      begin: const Offset(0, 0.38),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _introController,
-        curve: const Interval(0.38, 0.75, curve: Curves.easeOutCubic),
-      ),
+    _metaOpacity = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.58, 0.90, curve: Curves.easeOut),
     );
 
-    _progressWidth = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _introController,
-        curve: const Interval(0.15, 0.96, curve: Curves.easeInOutCubic),
-      ),
-    );
-
-    _introController.forward();
+    _controller.forward();
     _playLaunchChime();
-    _navTimer = Timer(const Duration(milliseconds: 2450), _goNext);
+    _navTimer = Timer(const Duration(milliseconds: 2350), _goNext);
   }
 
   Future<void> _playLaunchChime() async {
@@ -130,21 +80,12 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 480),
+        transitionDuration: const Duration(milliseconds: 420),
         pageBuilder: (_, _, _) => widget.nextScreen,
-        transitionsBuilder: (_, animation, _, child) {
-          final curve = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return FadeTransition(
-            opacity: curve,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 1.05, end: 1.0).animate(curve),
-              child: child,
-            ),
-          );
-        },
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+          child: child,
+        ),
       ),
     );
   }
@@ -152,242 +93,188 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void dispose() {
     _navTimer?.cancel();
-    _introController.dispose();
-    _pulseController.dispose();
+    _controller.dispose();
     _audioPlayer?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF050714),
+      backgroundColor: const Color(0xFF060512),
       body: GestureDetector(
         onTap: _goNext,
         child: AnimatedBuilder(
-          animation: Listenable.merge([_introController, _pulseController]),
+          animation: _controller,
           builder: (context, _) {
-            final pulse = _pulseController.value;
+            final ribbonT = _ribbonSlide.value;
             return Stack(
               fit: StackFit.expand,
               children: [
-                // Deep cinema radial aurora backdrop
+                // Deep obsidian-violet stage
                 const DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(0, -0.15),
-                      radius: 1.15,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                       colors: [
-                        Color(0xFF1E1B4B),
-                        Color(0xFF0B1026),
-                        Color(0xFF04050E),
+                        Color(0xFF05040E),
+                        Color(0xFF100E2B),
+                        Color(0xFF07091A),
                       ],
                     ),
                   ),
                 ),
 
-                // Pulsing ambient halo behind emblem
-                Center(
-                  child: Container(
-                    width: 310 + (pulse * 26),
-                    height: 310 + (pulse * 26),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          const Color(0xFF6366F1).withValues(alpha: 0.36),
-                          const Color(0xFFEC4899).withValues(alpha: 0.14),
-                          const Color(0xFF06B6D4).withValues(alpha: 0.08),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Expanding JioHotstar-style shockwave glow ring
-                Center(
-                  child: Opacity(
-                    opacity: _ringOpacity.value,
-                    child: Transform.scale(
-                      scale: _ringScale.value,
+                // Sweeping Aurora Ribbon 1 (Cyan -> Indigo)
+                Positioned(
+                  top: size.height * 0.14,
+                  left: -size.width * 0.9 + (size.width * 0.72 * ribbonT),
+                  child: Transform.rotate(
+                    angle: -0.18,
+                    child: Opacity(
+                      opacity: (1.0 - (ribbonT * 0.35)).clamp(0.0, 1.0),
                       child: Container(
-                        width: 140,
-                        height: 140,
+                        width: size.width * 1.15,
+                        height: 68,
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            width: 3.5,
-                            color: const Color(0xFF38BDF8),
+                          borderRadius: BorderRadius.circular(999),
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.transparent,
+                              const Color(0xFF06B6D4).withValues(alpha: 0.38),
+                              const Color(0xFF6366F1).withValues(alpha: 0.34),
+                              Colors.transparent,
+                            ],
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF6366F1)
-                                  .withValues(alpha: 0.55),
-                              blurRadius: 34,
-                              spreadRadius: 6,
-                            ),
-                            BoxShadow(
-                              color: const Color(0xFFEC4899)
-                                  .withValues(alpha: 0.38),
-                              blurRadius: 48,
-                              spreadRadius: 2,
-                            ),
-                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
 
-                // Center Emblem + Wordmark + Progress Bar
+                // Sweeping Aurora Ribbon 2 (Violet -> Rose)
+                Positioned(
+                  bottom: size.height * 0.16,
+                  right: -size.width * 0.9 + (size.width * 0.72 * ribbonT),
+                  child: Transform.rotate(
+                    angle: -0.18,
+                    child: Opacity(
+                      opacity: (1.0 - (ribbonT * 0.35)).clamp(0.0, 1.0),
+                      child: Container(
+                        width: size.width * 1.15,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.transparent,
+                              const Color(0xFFEC4899).withValues(alpha: 0.30),
+                              const Color(0xFF8B5CF6).withValues(alpha: 0.34),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Center 3D Flipping Emblem + Staggered Letter Reveal
                 Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Opacity(
-                        opacity: _logoOpacity.value,
-                        child: Transform.scale(
-                          scale: _logoScale.value,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(32),
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Container(
-                                  width: 112,
-                                  height: 112,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(32),
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        Color(0xFF4F46E5),
-                                        Color(0xFF9333EA),
-                                        Color(0xFFEC4899),
-                                      ],
-                                    ),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.45,
-                                      ),
-                                      width: 1.8,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(0xFF6366F1)
-                                            .withValues(alpha: 0.55),
-                                        blurRadius: 36,
-                                        offset: const Offset(0, 12),
-                                      ),
-                                    ],
-                                  ),
-                                  child: const Icon(
-                                    Icons.chat_bubble_rounded,
-                                    size: 56,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                // Diagonal light-sweep shimmer across logo
-                                Positioned.fill(
-                                  child: Transform.rotate(
-                                    angle: -math.pi / 6,
-                                    child: FractionalTranslation(
-                                      translation: Offset(_shimmerPos.value, 0),
-                                      child: Container(
-                                        width: 46,
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              Colors.white.withValues(alpha: 0),
-                                              Colors.white.withValues(
-                                                alpha: 0.55,
-                                              ),
-                                              Colors.white.withValues(alpha: 0),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 26),
-                      SlideTransition(
-                        position: _titleSlide,
-                        child: Opacity(
-                          opacity: _titleOpacity.value,
-                          child: Column(
-                            children: [
-                              ShaderMask(
-                                shaderCallback: (bounds) =>
-                                    const LinearGradient(
-                                      colors: [
-                                        Colors.white,
-                                        Color(0xFFA5F3FC),
-                                        Color(0xFFF9A8D4),
-                                      ],
-                                    ).createShader(bounds),
-                                child: Text(
-                                  'QuickChat',
-                                  style: TextStyle(
-                                    fontSize: 40,
-                                    fontWeight: FontWeight.w900,
-                                    color: Colors.white,
-                                    letterSpacing:
-                                        3.5 - (_titleOpacity.value * 2.5),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Real-Time Messaging • Smart AI • Cross-Platform',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  letterSpacing: 0.6,
-                                  color: Colors.white.withValues(alpha: 0.74),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 34),
-                      // Glowing YouTube/JioHotstar-style loading bar
-                      Container(
-                        width: 164,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: _progressWidth.value,
+                        opacity: _emblemOpacity.value,
+                        child: Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()
+                            ..setEntry(3, 2, 0.0018)
+                            ..rotateY(_flipAngle.value),
                           child: Container(
+                            width: 102,
+                            height: 102,
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(999),
+                              borderRadius: BorderRadius.circular(30),
                               gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
                                 colors: [
                                   Color(0xFF06B6D4),
-                                  Color(0xFF6366F1),
+                                  Color(0xFF4F46E5),
                                   Color(0xFFEC4899),
                                 ],
                               ),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.48),
+                                width: 1.6,
+                              ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(0xFF38BDF8)
-                                      .withValues(alpha: 0.75),
-                                  blurRadius: 10,
+                                  color: const Color(0xFF06B6D4)
+                                      .withValues(alpha: 0.34),
+                                  blurRadius: 32,
+                                  offset: const Offset(-6, 8),
+                                ),
+                                BoxShadow(
+                                  color: const Color(0xFFEC4899)
+                                      .withValues(alpha: 0.30),
+                                  blurRadius: 32,
+                                  offset: const Offset(6, 10),
                                 ),
                               ],
                             ),
+                            child: const Icon(
+                              Icons.chat_bubble_rounded,
+                              size: 50,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      // Letter-by-letter staggered rise for "QuickChat"
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List.generate(_wordmark.length, (i) {
+                          final start = 0.28 + (i * 0.04);
+                          final end = (start + 0.22).clamp(0.0, 1.0);
+                          final t = Interval(
+                            start,
+                            end,
+                            curve: Curves.easeOutCubic,
+                          ).transform(_controller.value);
+                          return Opacity(
+                            opacity: t,
+                            child: Transform.translate(
+                              offset: Offset(0, (1.0 - t) * 18),
+                              child: Text(
+                                _wordmark[i],
+                                style: TextStyle(
+                                  fontSize: 38,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.6,
+                                  color: i >= 5
+                                      ? const Color(0xFF67E8F9)
+                                      : Colors.white,
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                      const SizedBox(height: 8),
+                      Opacity(
+                        opacity: _metaOpacity.value,
+                        child: Text(
+                          'Real-Time Messaging • Smart AI • Live GPS',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            letterSpacing: 0.5,
+                            color: Colors.white.withValues(alpha: 0.72),
                           ),
                         ),
                       ),
@@ -401,7 +288,7 @@ class _SplashScreenState extends State<SplashScreen>
                   left: 20,
                   right: 20,
                   child: Opacity(
-                    opacity: _titleOpacity.value,
+                    opacity: _metaOpacity.value,
                     child: Center(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -412,7 +299,7 @@ class _SplashScreenState extends State<SplashScreen>
                           borderRadius: BorderRadius.circular(999),
                           color: Colors.white.withValues(alpha: 0.08),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.18),
+                            color: Colors.white.withValues(alpha: 0.20),
                           ),
                         ),
                         child: RichText(
