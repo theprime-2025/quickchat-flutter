@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/bot_service.dart';
+import '../services/theme_controller.dart';
 import '../widgets/dynamic_island.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/qr_id_sheet.dart';
@@ -41,8 +42,8 @@ class _InboxItem {
   final String username;
 }
 
-/// Main inbox screen with Dynamic Island notifications, QR ID modal,
-/// All/Unread/Groups/Mentions/Bots filter pills, staggered animations, and bots.
+/// Main inbox screen supporting Light/Black Dark glass theme, Dynamic Island,
+/// QR ID, groups, mentions, bots, creator credit, and desktop split-pane mode.
 class UsersScreen extends StatefulWidget {
   const UsersScreen({
     super.key,
@@ -109,29 +110,6 @@ class _UsersScreenState extends State<UsersScreen> {
   void initState() {
     super.initState();
     _loadCurrentUserProfile();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      setState(() {
-        _islandNotification = IslandNotification(
-          senderName: 'QuickBot AI',
-          initials: 'QB',
-          message: 'Ask me math, coding, science, GK or viva tips!',
-          timeLabel: 'now',
-          accentColor: const Color(0xFF6366F1),
-          onTap: () => _openChat(
-            const _InboxItem(
-              id: 'bot_quickbot',
-              title: 'QuickBot AI',
-              subtitle: 'Smart answers',
-              initials: 'QB',
-              timeLabel: 'now',
-              accentColor: Color(0xFF6366F1),
-              isBot: true,
-            ),
-          ),
-        );
-      });
-    });
   }
 
   Future<void> _loadCurrentUserProfile() async {
@@ -154,7 +132,7 @@ class _UsersScreenState extends State<UsersScreen> {
         });
       }
     } catch (_) {
-      // Non-fatal fallback to FirebaseAuth display name.
+      // Non-fatal fallback.
     }
   }
 
@@ -176,7 +154,6 @@ class _UsersScreenState extends State<UsersScreen> {
         ],
       ),
     );
-
     if (shouldLogout == true) {
       await FirebaseAuth.instance.signOut();
     }
@@ -226,7 +203,7 @@ class _UsersScreenState extends State<UsersScreen> {
         'lastMessageTime': FieldValue.serverTimestamp(),
       });
     } catch (_) {
-      // Keeps local group visible if Firestore rules aren't configured yet.
+      // Keeps local group visible if Firestore isn't configured.
     }
 
     final item = _InboxItem(
@@ -254,9 +231,7 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   void _openChat(_InboxItem item) {
-    setState(() {
-      _readIds.add(item.id);
-    });
+    setState(() => _readIds.add(item.id));
 
     if (widget.onSelectChat != null) {
       widget.onSelectChat!(
@@ -275,7 +250,7 @@ class _UsersScreenState extends State<UsersScreen> {
 
     Navigator.of(context).push(
       PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 280),
+        transitionDuration: const Duration(milliseconds: 220),
         pageBuilder: (_, _, _) => ChatScreen(
           peerUid: item.id,
           peerName: item.title,
@@ -285,327 +260,359 @@ class _UsersScreenState extends State<UsersScreen> {
           memberCount: item.memberCount,
           accentColor: item.accentColor,
         ),
-        transitionsBuilder: (_, animation, _, child) {
-          final curve = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return FadeTransition(
-            opacity: curve,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.06, 0),
-                end: Offset.zero,
-              ).animate(curve),
-              child: child,
-            ),
-          );
-        },
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+          child: child,
+        ),
       ),
     );
   }
 
   List<_InboxItem> _buildBotItems() {
-    return BotService.agents.map((bot) {
-      return _InboxItem(
-        id: bot.uid,
-        title: bot.name,
-        subtitle: bot.tagline,
-        initials: bot.initials,
-        timeLabel: 'AI',
-        accentColor: bot.accentColor,
-        isBot: true,
-        username: bot.username,
-      );
-    }).toList();
+    return BotService.agents
+        .map(
+          (bot) => _InboxItem(
+            id: bot.uid,
+            title: bot.name,
+            subtitle: bot.tagline,
+            initials: bot.initials,
+            timeLabel: 'AI',
+            accentColor: bot.accentColor,
+            isBot: true,
+            username: bot.username,
+          ),
+        )
+        .toList();
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final headingColor = isDark ? Colors.white : const Color(0xFF1E1B4B);
+    final subColor = isDark
+        ? Colors.white.withValues(alpha: 0.68)
+        : const Color(0xFF475569);
     final currentUser = FirebaseAuth.instance.currentUser;
     final topPadding = widget.embedded ? 8.0 : MediaQuery.paddingOf(context).top;
 
     final bodyContent = currentUser == null
-            ? const Center(child: Text('Not signed in.'))
-            : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: FirebaseFirestore.instance
-                    .collection('users')
-                    .orderBy('name')
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  final userItems = (snapshot.data?.docs ?? [])
-                      .where((doc) {
-                        final uid = doc.data()['uid'] as String? ?? doc.id;
-                        return uid != currentUser.uid;
-                      })
-                      .map((doc) {
-                        final data = doc.data();
-                        final peerUid = data['uid'] as String? ?? doc.id;
-                        final peerName =
-                            (data['name'] as String?)?.trim().isNotEmpty == true
-                            ? (data['name'] as String).trim()
-                            : 'Unnamed User';
-                        final handle = data['username'] as String? ?? '';
-                        final email = data['email'] as String? ?? '';
-                        return _InboxItem(
-                          id: peerUid,
-                          title: peerName,
-                          subtitle: handle.isNotEmpty ? '@$handle' : email,
-                          initials: UsersScreen.getInitials(peerName),
-                          timeLabel: 'Tap',
-                          accentColor: const Color(0xFF4F46E5),
-                          username: handle,
-                        );
-                      })
-                      .toList();
+        ? const Center(child: Text('Not signed in.'))
+        : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance
+                .collection('users')
+                .orderBy('name')
+                .snapshots(),
+            builder: (context, snapshot) {
+              final userItems = (snapshot.data?.docs ?? [])
+                  .where((doc) {
+                    final uid = doc.data()['uid'] as String? ?? doc.id;
+                    return uid != currentUser.uid;
+                  })
+                  .map((doc) {
+                    final data = doc.data();
+                    final peerUid = data['uid'] as String? ?? doc.id;
+                    final peerName =
+                        (data['name'] as String?)?.trim().isNotEmpty == true
+                        ? (data['name'] as String).trim()
+                        : 'Unnamed User';
+                    final handle = data['username'] as String? ?? '';
+                    final email = data['email'] as String? ?? '';
+                    return _InboxItem(
+                      id: peerUid,
+                      title: peerName,
+                      subtitle: handle.isNotEmpty ? '@$handle' : email,
+                      initials: UsersScreen.getInitials(peerName),
+                      timeLabel: 'Tap',
+                      accentColor: const Color(0xFF4F46E5),
+                      username: handle,
+                    );
+                  })
+                  .toList();
 
-                  final botItems = _buildBotItems();
-                  final allItems = [
-                    ...botItems,
-                    ..._localGroups.map((g) {
-                      final isRead = _readIds.contains(g.id);
-                      return _InboxItem(
-                        id: g.id,
-                        title: g.title,
-                        subtitle: g.subtitle,
-                        initials: g.initials,
-                        timeLabel: g.timeLabel,
-                        accentColor: g.accentColor,
-                        isGroup: g.isGroup,
-                        hasMention: g.hasMention,
-                        unreadCount: isRead ? 0 : g.unreadCount,
-                        memberCount: g.memberCount,
-                      );
-                    }),
-                    ...userItems,
-                  ];
-
-                  final unreadTotal = allItems.fold<int>(
-                    0,
-                    (total, item) => total + item.unreadCount,
+              final botItems = _buildBotItems();
+              final allItems = [
+                ...botItems,
+                ..._localGroups.map((g) {
+                  final isRead = _readIds.contains(g.id);
+                  return _InboxItem(
+                    id: g.id,
+                    title: g.title,
+                    subtitle: g.subtitle,
+                    initials: g.initials,
+                    timeLabel: g.timeLabel,
+                    accentColor: g.accentColor,
+                    isGroup: g.isGroup,
+                    hasMention: g.hasMention,
+                    unreadCount: isRead ? 0 : g.unreadCount,
+                    memberCount: g.memberCount,
                   );
+                }),
+                ...userItems,
+              ];
 
-                  final visibleItems = allItems.where((item) {
-                    switch (_filter) {
-                      case _InboxFilter.all:
-                        return true;
-                      case _InboxFilter.unread:
-                        return item.unreadCount > 0;
-                      case _InboxFilter.groups:
-                        return item.isGroup;
-                      case _InboxFilter.mentions:
-                        return item.hasMention;
-                      case _InboxFilter.bots:
-                        return item.isBot;
-                    }
-                  }).toList();
+              final unreadTotal = allItems.fold<int>(
+                0,
+                (total, item) => total + item.unreadCount,
+              );
 
-                  return Stack(
+              final visibleItems = allItems.where((item) {
+                switch (_filter) {
+                  case _InboxFilter.all:
+                    return true;
+                  case _InboxFilter.unread:
+                    return item.unreadCount > 0;
+                  case _InboxFilter.groups:
+                    return item.isGroup;
+                  case _InboxFilter.mentions:
+                    return item.hasMention;
+                  case _InboxFilter.bots:
+                    return item.isBot;
+                }
+              }).toList();
+
+              return Stack(
+                children: [
+                  ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      topPadding + 158,
+                      12,
+                      24,
+                    ),
                     children: [
-                      ListView(
-                        padding: EdgeInsets.fromLTRB(
-                          14,
-                          topPadding + 168,
-                          14,
-                          24,
+                      if (visibleItems.isEmpty)
+                        GlassContainer(
+                          borderRadius: 22,
+                          padding: const EdgeInsets.all(22),
+                          child: Column(
+                            children: [
+                              const Icon(
+                                Icons.inbox_outlined,
+                                size: 42,
+                                color: Color(0xFF6366F1),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Nothing in this tab yet',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: headingColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        ...visibleItems.map(
+                          (item) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _InboxGlassRow(
+                              item: item,
+                              isSelected: widget.selectedChatId == item.id,
+                              isDark: isDark,
+                              onTap: () => _openChat(item),
+                            ),
+                          ),
                         ),
-                        children: [
-                          if (snapshot.connectionState ==
-                                  ConnectionState.waiting &&
-                              userItems.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 12),
-                              child: Center(
-                                child: CircularProgressIndicator(),
-                              ),
-                            ),
-                          if (visibleItems.isEmpty)
-                            GlassContainer(
-                              borderRadius: 24,
-                              padding: const EdgeInsets.all(24),
-                              child: const Column(
-                                children: [
-                                  Icon(
-                                    Icons.inbox_outlined,
-                                    size: 48,
-                                    color: Color(0xFF6366F1),
-                                  ),
-                                  SizedBox(height: 10),
-                                  Text(
-                                    'Nothing in this tab yet',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1E1B4B),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          else
-                            ...visibleItems.asMap().entries.map((entry) {
-                              final index = entry.key;
-                              final item = entry.value;
-                              return TweenAnimationBuilder<double>(
-                                key: ValueKey('${_filter.name}_${item.id}'),
-                                tween: Tween(begin: 0.0, end: 1.0),
-                                duration: Duration(
-                                  milliseconds: 240 + (index * 55).clamp(0, 320),
-                                ),
-                                curve: Curves.easeOutCubic,
-                                builder: (context, value, child) {
-                                  return Opacity(
-                                    opacity: value,
-                                    child: Transform.translate(
-                                      offset: Offset(0, (1 - value) * 14),
-                                      child: child,
-                                    ),
-                                  );
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: _InboxGlassRow(
-                                    item: item,
-                                    isSelected: widget.selectedChatId == item.id,
-                                    onTap: () => _openChat(item),
-                                  ),
-                                ),
-                              );
-                            }),
-                        ],
-                      ),
-
-                      Positioned(
-                        top: topPadding + 6,
-                        left: 12,
-                        right: 12,
-                        child: Column(
+                      const SizedBox(height: 10),
+                      // Highlighted Creator Credit Card
+                      GlassContainer(
+                        borderRadius: 18,
+                        blurSigma: 16,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            DynamicIslandBanner(
-                              notification: _islandNotification,
-                              unreadTotal: unreadTotal,
-                              onDismiss: () {
-                                if (mounted) {
-                                  setState(() => _islandNotification = null);
-                                }
-                              },
+                            const Icon(
+                              Icons.verified_rounded,
+                              size: 16,
+                              color: Color(0xFF6366F1),
                             ),
-                            const SizedBox(height: 8),
-                            GlassContainer(
-                              borderRadius: 24,
-                              blurSigma: 26,
-                              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                              child: Row(
-                                children: [
-                                  ShaderMask(
-                                    shaderCallback: (bounds) =>
-                                        const LinearGradient(
-                                          colors: [
-                                            Color(0xFF4F46E5),
-                                            Color(0xFFEC4899),
-                                          ],
-                                        ).createShader(bounds),
-                                    child: const Icon(
-                                      Icons.chat_bubble_rounded,
-                                      size: 22,
-                                      color: Colors.white,
-                                    ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: RichText(
+                                overflow: TextOverflow.ellipsis,
+                                text: TextSpan(
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: subColor,
                                   ),
-                                  const SizedBox(width: 10),
-                                  const Expanded(
-                                    child: Text(
-                                      'QuickChat',
+                                  children: [
+                                    const TextSpan(text: 'By '),
+                                    TextSpan(
+                                      text: 'Anil Kumar L',
                                       style: TextStyle(
-                                        fontSize: 20,
                                         fontWeight: FontWeight.w800,
-                                        color: Color(0xFF1E1B4B),
+                                        color: headingColor,
                                       ),
                                     ),
-                                  ),
-                                  _GlassIconCircle(
-                                    tooltip: 'My QR Code ID',
-                                    icon: Icons.qr_code_2_rounded,
-                                    color: const Color(0xFF4F46E5),
-                                    onPressed: () => showQrIdSheet(
-                                      context,
-                                      uid: currentUser.uid,
-                                      name: _myName,
-                                      email: currentUser.email ?? '',
-                                      username: _myUsername,
-                                      phoneNumber: _myPhone,
+                                    const TextSpan(text: ' • '),
+                                    TextSpan(
+                                      text: '@the_pri_me',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? const Color(0xFFF472B6)
+                                            : const Color(0xFFDB2777),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  _GlassIconCircle(
-                                    tooltip: 'New Group',
-                                    icon: Icons.group_add_rounded,
-                                    color: const Color(0xFF0891B2),
-                                    onPressed: _createGroupDialog,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  _GlassIconCircle(
-                                    tooltip: 'Logout',
-                                    icon: Icons.logout_rounded,
-                                    color: const Color(0xFF312E81),
-                                    onPressed: _confirmLogout,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  _FilterGlassPill(
-                                    label: 'All',
-                                    selected: _filter == _InboxFilter.all,
-                                    onTap: () => setState(
-                                      () => _filter = _InboxFilter.all,
-                                    ),
-                                  ),
-                                  _FilterGlassPill(
-                                    label: 'Unread',
-                                    badgeCount: unreadTotal,
-                                    color: const Color(0xFFEC4899),
-                                    selected: _filter == _InboxFilter.unread,
-                                    onTap: () => setState(
-                                      () => _filter = _InboxFilter.unread,
-                                    ),
-                                  ),
-                                  _FilterGlassPill(
-                                    label: 'Groups',
-                                    color: const Color(0xFF8B5CF6),
-                                    selected: _filter == _InboxFilter.groups,
-                                    onTap: () => setState(
-                                      () => _filter = _InboxFilter.groups,
-                                    ),
-                                  ),
-                                  _FilterGlassPill(
-                                    label: 'Mentions',
-                                    color: const Color(0xFF06B6D4),
-                                    selected: _filter == _InboxFilter.mentions,
-                                    onTap: () => setState(
-                                      () => _filter = _InboxFilter.mentions,
-                                    ),
-                                  ),
-                                  _FilterGlassPill(
-                                    label: 'Bots',
-                                    color: const Color(0xFF14B8A6),
-                                    selected: _filter == _InboxFilter.bots,
-                                    onTap: () => setState(
-                                      () => _filter = _InboxFilter.bots,
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
                     ],
-                  );
-                },
+                  ),
+
+                  // Top Floating Dynamic Island + Header + Filters
+                  Positioned(
+                    top: topPadding + 4,
+                    left: 10,
+                    right: 10,
+                    child: Column(
+                      children: [
+                        DynamicIslandBanner(
+                          notification: _islandNotification,
+                          unreadTotal: unreadTotal,
+                          onDismiss: () {
+                            if (mounted) {
+                              setState(() => _islandNotification = null);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 6),
+                        GlassContainer(
+                          borderRadius: 22,
+                          blurSigma: 24,
+                          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.chat_bubble_rounded,
+                                size: 20,
+                                color: Color(0xFF6366F1),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'QuickChat',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: headingColor,
+                                  ),
+                                ),
+                              ),
+                              _GlassIconCircle(
+                                tooltip: isDark ? 'Light theme' : 'Black theme',
+                                icon: isDark
+                                    ? Icons.light_mode_rounded
+                                    : Icons.dark_mode_rounded,
+                                color: isDark
+                                    ? const Color(0xFFFDE047)
+                                    : const Color(0xFF312E81),
+                                isDark: isDark,
+                                onPressed: ThemeController.toggleTheme,
+                              ),
+                              const SizedBox(width: 4),
+                              _GlassIconCircle(
+                                tooltip: 'My QR Code ID',
+                                icon: Icons.qr_code_2_rounded,
+                                color: const Color(0xFF6366F1),
+                                isDark: isDark,
+                                onPressed: () => showQrIdSheet(
+                                  context,
+                                  uid: currentUser.uid,
+                                  name: _myName,
+                                  email: currentUser.email ?? '',
+                                  username: _myUsername,
+                                  phoneNumber: _myPhone,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              _GlassIconCircle(
+                                tooltip: 'New Group',
+                                icon: Icons.group_add_rounded,
+                                color: const Color(0xFF06B6D4),
+                                isDark: isDark,
+                                onPressed: _createGroupDialog,
+                              ),
+                              const SizedBox(width: 4),
+                              _GlassIconCircle(
+                                tooltip: 'Logout',
+                                icon: Icons.logout_rounded,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF312E81),
+                                isDark: isDark,
+                                onPressed: _confirmLogout,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _FilterGlassPill(
+                                label: 'All',
+                                isDark: isDark,
+                                selected: _filter == _InboxFilter.all,
+                                onTap: () =>
+                                    setState(() => _filter = _InboxFilter.all),
+                              ),
+                              _FilterGlassPill(
+                                label: 'Unread',
+                                badgeCount: unreadTotal,
+                                color: const Color(0xFFEC4899),
+                                isDark: isDark,
+                                selected: _filter == _InboxFilter.unread,
+                                onTap: () => setState(
+                                  () => _filter = _InboxFilter.unread,
+                                ),
+                              ),
+                              _FilterGlassPill(
+                                label: 'Groups',
+                                color: const Color(0xFF8B5CF6),
+                                isDark: isDark,
+                                selected: _filter == _InboxFilter.groups,
+                                onTap: () => setState(
+                                  () => _filter = _InboxFilter.groups,
+                                ),
+                              ),
+                              _FilterGlassPill(
+                                label: 'Mentions',
+                                color: const Color(0xFF06B6D4),
+                                isDark: isDark,
+                                selected: _filter == _InboxFilter.mentions,
+                                onTap: () => setState(
+                                  () => _filter = _InboxFilter.mentions,
+                                ),
+                              ),
+                              _FilterGlassPill(
+                                label: 'Bots',
+                                color: const Color(0xFF14B8A6),
+                                isDark: isDark,
+                                selected: _filter == _InboxFilter.bots,
+                                onTap: () =>
+                                    setState(() => _filter = _InboxFilter.bots),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               );
+            },
+          );
 
     if (widget.embedded) return bodyContent;
 
@@ -621,23 +628,28 @@ class _GlassIconCircle extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.color,
+    required this.isDark,
     required this.onPressed,
   });
 
   final String tooltip;
   final IconData icon;
   final Color color;
+  final bool isDark;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white.withValues(alpha: 0.65),
+      color: isDark
+          ? Colors.white.withValues(alpha: 0.10)
+          : Colors.white.withValues(alpha: 0.65),
       shape: const CircleBorder(),
       child: IconButton(
         tooltip: tooltip,
-        iconSize: 20,
-        constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+        iconSize: 18,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
         icon: Icon(icon, color: color),
         onPressed: onPressed,
       ),
@@ -649,6 +661,7 @@ class _FilterGlassPill extends StatelessWidget {
   const _FilterGlassPill({
     required this.label,
     required this.selected,
+    required this.isDark,
     required this.onTap,
     this.badgeCount = 0,
     this.color = const Color(0xFF4F46E5),
@@ -656,6 +669,7 @@ class _FilterGlassPill extends StatelessWidget {
 
   final String label;
   final bool selected;
+  final bool isDark;
   final VoidCallback onTap;
   final int badgeCount;
   final Color color;
@@ -663,67 +677,52 @@ class _FilterGlassPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(right: 6),
       child: GestureDetector(
         onTap: onTap,
-        child: AnimatedScale(
-          scale: selected ? 1.04 : 1.0,
-          duration: const Duration(milliseconds: 180),
-          child: GlassContainer(
-            borderRadius: 999,
-            blurSigma: 18,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            borderColor: selected
-                ? color.withValues(alpha: 0.55)
-                : Colors.white.withValues(alpha: 0.78),
-            gradient: selected
-                ? LinearGradient(
-                    colors: [color, color.withValues(alpha: 0.80)],
-                  )
-                : null,
-            boxShadow: [
-              BoxShadow(
-                color: selected
-                    ? color.withValues(alpha: 0.28)
-                    : const Color(0xFF312E81).withValues(alpha: 0.06),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+        child: GlassContainer(
+          borderRadius: 999,
+          blurSigma: 16,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          borderColor: selected ? color.withValues(alpha: 0.60) : null,
+          gradient: selected
+              ? LinearGradient(colors: [color, color.withValues(alpha: 0.85)])
+              : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: selected
+                      ? Colors.white
+                      : (isDark ? Colors.white : const Color(0xFF1E1B4B)),
+                ),
               ),
-            ],
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : const Color(0xFF1E1B4B),
+              if (badgeCount > 0) ...[
+                const SizedBox(width: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected ? Colors.white : color,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$badgeCount',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.bold,
+                      color: selected ? color : Colors.white,
+                    ),
                   ),
                 ),
-                if (badgeCount > 0) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: selected ? Colors.white : color,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '$badgeCount',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: selected ? color : Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -735,69 +734,72 @@ class _InboxGlassRow extends StatelessWidget {
   const _InboxGlassRow({
     required this.item,
     required this.onTap,
+    required this.isDark,
     this.isSelected = false,
   });
 
   final _InboxItem item;
   final VoidCallback onTap;
+  final bool isDark;
   final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
+    final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
+    final subColor = isDark
+        ? Colors.white.withValues(alpha: 0.66)
+        : const Color(0xFF475569);
+
     return GlassContainer(
-      borderRadius: 22,
-      blurSigma: 20,
-      borderColor: isSelected
-          ? item.accentColor.withValues(alpha: 0.65)
-          : Colors.white.withValues(alpha: 0.78),
+      borderRadius: 20,
+      blurSigma: 18,
+      borderColor: isSelected ? item.accentColor.withValues(alpha: 0.72) : null,
       gradient: isSelected
           ? LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.88),
-                item.accentColor.withValues(alpha: 0.16),
-              ],
+              colors: isDark
+                  ? [
+                      item.accentColor.withValues(alpha: 0.30),
+                      Colors.white.withValues(alpha: 0.08),
+                    ]
+                  : [
+                      Colors.white.withValues(alpha: 0.90),
+                      item.accentColor.withValues(alpha: 0.16),
+                    ],
             )
           : null,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(20),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
                 Container(
-                  width: 48,
-                  height: 48,
+                  width: 44,
+                  height: 44,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        item.accentColor.withValues(alpha: 0.90),
-                        item.accentColor.withValues(alpha: 0.55),
-                      ],
-                    ),
+                    color: item.accentColor.withValues(alpha: 0.88),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      width: 1.4,
+                      color: Colors.white.withValues(alpha: 0.65),
+                      width: 1.2,
                     ),
                   ),
                   child: Text(
                     item.initials,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
-                      fontSize: 15,
+                      fontSize: 14,
                       color: Colors.white,
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 11),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -808,39 +810,41 @@ class _InboxGlassRow extends StatelessWidget {
                             child: Text(
                               item.title,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w700,
-                                fontSize: 15.5,
-                                color: Color(0xFF0F172A),
+                                fontSize: 14.5,
+                                color: titleColor,
                               ),
                             ),
                           ),
                           if (item.isBot) ...[
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
+                                horizontal: 5,
+                                vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: item.accentColor.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(8),
+                                color: item.accentColor.withValues(alpha: 0.22),
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 'BOT',
                                 style: TextStyle(
-                                  fontSize: 9.5,
+                                  fontSize: 9,
                                   fontWeight: FontWeight.w800,
-                                  color: item.accentColor,
+                                  color: isDark
+                                      ? Colors.white
+                                      : item.accentColor,
                                 ),
                               ),
                             ),
                           ],
                           if (item.isGroup) ...[
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             Icon(
                               Icons.groups_rounded,
-                              size: 15,
+                              size: 14,
                               color: item.accentColor,
                             ),
                           ],
@@ -851,27 +855,20 @@ class _InboxGlassRow extends StatelessWidget {
                         item.subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: Color(0xFF475569),
-                        ),
+                        style: TextStyle(fontSize: 12, color: subColor),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
                       item.timeLabel,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF64748B),
-                      ),
+                      style: TextStyle(fontSize: 10.5, color: subColor),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -879,8 +876,8 @@ class _InboxGlassRow extends StatelessWidget {
                           Container(
                             margin: const EdgeInsets.only(right: 4),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
+                              horizontal: 5,
+                              vertical: 1,
                             ),
                             decoration: BoxDecoration(
                               color: const Color(0xFF06B6D4),
@@ -890,7 +887,7 @@ class _InboxGlassRow extends StatelessWidget {
                               '@',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 10,
+                                fontSize: 9.5,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -898,8 +895,8 @@ class _InboxGlassRow extends StatelessWidget {
                         if (item.unreadCount > 0)
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
+                              horizontal: 6,
+                              vertical: 1,
                             ),
                             decoration: BoxDecoration(
                               color: const Color(0xFFEC4899),
@@ -909,7 +906,7 @@ class _InboxGlassRow extends StatelessWidget {
                               '${item.unreadCount}',
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),

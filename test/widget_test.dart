@@ -25,6 +25,13 @@ void main() {
       expect(ChatScreen.formatFileSize(2 * 1024 * 1024), equals('2.0 MB'));
       expect(ChatScreen.formatFileSize(null), equals('File'));
     });
+
+    test('formatCoordinates formats latitude and longitude cleanly', () {
+      expect(
+        ChatScreen.formatCoordinates(14.4644123, 75.9218456),
+        equals('14.46441, 75.92185'),
+      );
+    });
   });
 
   group('UsersScreen.getInitials', () {

@@ -2,10 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/theme_controller.dart';
 import '../widgets/glass_surface.dart';
 
 /// Combined Login and Sign Up screen supporting Email, Username, and Phone
-/// Number with animated iOS Liquid Glass styling.
+/// Number with Light/Black Dark glass theme toggle and creator highlight.
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
 
@@ -37,9 +38,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   void _toggleMode() {
     if (_isLoading) return;
-    setState(() {
-      _isLoginMode = !_isLoginMode;
-    });
+    setState(() => _isLoginMode = !_isLoginMode);
     _formKey.currentState?.reset();
   }
 
@@ -81,9 +80,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<String?> _resolveEmailForLogin(String identifier) async {
     final cleaned = identifier.trim();
-    if (cleaned.contains('@') && !cleaned.startsWith('@')) {
-      return cleaned;
-    }
+    if (cleaned.contains('@') && !cleaned.startsWith('@')) return cleaned;
 
     final normalizedUsername = cleaned.replaceFirst(RegExp(r'^@+'), '');
     final usersRef = FirebaseFirestore.instance.collection('users');
@@ -108,8 +105,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _submit() async {
-    final isValid = _formKey.currentState?.validate() ?? false;
-    if (!isValid) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
     FocusScope.of(context).unfocus();
     setState(() => _isLoading = true);
@@ -143,11 +139,9 @@ class _AuthScreenState extends State<AuthScreen> {
               email: identifier,
               password: password,
             );
-
         final user = credential.user;
         if (user != null) {
           await user.updateDisplayName(fullName);
-
           await FirebaseFirestore.instance
               .collection('users')
               .doc(user.uid)
@@ -166,340 +160,349 @@ class _AuthScreenState extends State<AuthScreen> {
     } catch (_) {
       _showSnack('Something went wrong. Please try again.', isError: true);
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final headingColor = isDark ? Colors.white : const Color(0xFF1E1B4B);
+    final subColor = isDark
+        ? Colors.white.withValues(alpha: 0.72)
+        : const Color(0xFF334155);
 
     return Scaffold(
       body: GlassBackground(
         child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 430),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0.75, end: 1.0),
-                        duration: const Duration(milliseconds: 520),
-                        curve: Curves.easeOutBack,
-                        builder: (context, scale, child) =>
-                            Transform.scale(scale: scale, child: child),
-                        child: GlassContainer(
-                          borderRadius: 26,
-                          blurSigma: 22,
-                          padding: const EdgeInsets.all(16),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Color(0xD9FFFFFF),
-                              Color(0x99C7D2FE),
-                              Color(0x88FBCFE8),
-                            ],
-                          ),
-                          child: ShaderMask(
-                            shaderCallback: (bounds) => const LinearGradient(
-                              colors: [Color(0xFF4F46E5), Color(0xFFEC4899)],
-                            ).createShader(bounds),
+          child: Stack(
+            children: [
+              // Theme Toggle (top right)
+              Positioned(
+                top: 10,
+                right: 16,
+                child: GlassContainer(
+                  borderRadius: 999,
+                  blurSigma: 18,
+                  padding: EdgeInsets.zero,
+                  child: IconButton(
+                    tooltip: isDark ? 'Switch to Light' : 'Switch to Black',
+                    icon: Icon(
+                      isDark
+                          ? Icons.light_mode_rounded
+                          : Icons.dark_mode_rounded,
+                      color: isDark
+                          ? const Color(0xFFFDE047)
+                          : const Color(0xFF312E81),
+                      size: 20,
+                    ),
+                    onPressed: ThemeController.toggleTheme,
+                  ),
+                ),
+              ),
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 28,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: GlassContainer(
+                            borderRadius: 24,
+                            blurSigma: 18,
+                            padding: const EdgeInsets.all(15),
                             child: const Icon(
                               Icons.chat_bubble_rounded,
-                              size: 38,
-                              color: Colors.white,
+                              size: 36,
+                              color: Color(0xFF6366F1),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'QuickChat',
-                      textAlign: TextAlign.center,
-                      style: textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF1E1B4B),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
-                      child: Text(
-                        _isLoginMode
-                            ? 'Sign in with Email, @username, or Phone Number'
-                            : 'Create your profile & get your scannable QR ID',
-                        key: ValueKey(_isLoginMode),
-                        textAlign: TextAlign.center,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: const Color(0xFF334155),
-                          fontSize: 13.5,
+                        const SizedBox(height: 14),
+                        Text(
+                          'QuickChat',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            color: headingColor,
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    GlassContainer(
-                      borderRadius: 28,
-                      blurSigma: 26,
-                      padding: const EdgeInsets.all(22),
-                      child: AnimatedSize(
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                _isLoginMode
-                                    ? 'Welcome Back'
-                                    : 'Create Account',
-                                style: textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF1E1B4B),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              if (!_isLoginMode) ...[
-                                TextFormField(
-                                  controller: _nameController,
-                                  textCapitalization: TextCapitalization.words,
-                                  textInputAction: TextInputAction.next,
-                                  enabled: !_isLoading,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Full Name',
-                                    prefixIcon: Icon(Icons.person_outline),
+                        const SizedBox(height: 4),
+                        Text(
+                          _isLoginMode
+                              ? 'Sign in with Email, @username, or Phone Number'
+                              : 'Create your profile & get your QR ID',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: subColor, fontSize: 13),
+                        ),
+                        const SizedBox(height: 22),
+                        GlassContainer(
+                          borderRadius: 26,
+                          blurSigma: 24,
+                          padding: const EdgeInsets.all(22),
+                          child: Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  _isLoginMode
+                                      ? 'Welcome Back'
+                                      : 'Create Account',
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w700,
+                                    color: headingColor,
                                   ),
-                                  validator: (value) {
-                                    if (value == null || value.trim().isEmpty) {
-                                      return 'Please enter your full name.';
-                                    }
-                                    if (value.trim().length < 2) {
-                                      return 'Name must be at least 2 characters.';
-                                    }
-                                    return null;
-                                  },
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 16),
+                                if (!_isLoginMode) ...[
+                                  TextFormField(
+                                    controller: _nameController,
+                                    textCapitalization:
+                                        TextCapitalization.words,
+                                    textInputAction: TextInputAction.next,
+                                    enabled: !_isLoading,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Full Name',
+                                      prefixIcon: Icon(Icons.person_outline),
+                                    ),
+                                    validator: (value) {
+                                      if (value == null ||
+                                          value.trim().length < 2) {
+                                        return 'Enter your full name.';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  const SizedBox(height: 12),
+                                  TextFormField(
+                                    controller: _usernameController,
+                                    textInputAction: TextInputAction.next,
+                                    autocorrect: false,
+                                    enabled: !_isLoading,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Username',
+                                      prefixIcon: Icon(Icons.alternate_email),
+                                    ),
+                                    validator: (value) {
+                                      final clean = (value ?? '')
+                                          .trim()
+                                          .replaceFirst(RegExp(r'^@+'), '');
+                                      if (clean.length < 3) {
+                                        return 'At least 3 characters.';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  const SizedBox(height: 12),
+                                  TextFormField(
+                                    controller: _phoneController,
+                                    keyboardType: TextInputType.phone,
+                                    textInputAction: TextInputAction.next,
+                                    enabled: !_isLoading,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Phone Number',
+                                      prefixIcon: Icon(Icons.phone_outlined),
+                                    ),
+                                    validator: (value) {
+                                      final digits = (value ?? '').replaceAll(
+                                        RegExp(r'\D'),
+                                        '',
+                                      );
+                                      if (digits.length < 10) {
+                                        return 'Enter a valid phone number.';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
                                 TextFormField(
-                                  controller: _usernameController,
+                                  controller: _identifierController,
+                                  keyboardType: _isLoginMode
+                                      ? TextInputType.text
+                                      : TextInputType.emailAddress,
                                   textInputAction: TextInputAction.next,
                                   autocorrect: false,
                                   enabled: !_isLoading,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Username',
-                                    hintText: 'anilkumar_dev',
-                                    prefixIcon: Icon(Icons.alternate_email),
+                                  decoration: InputDecoration(
+                                    labelText: _isLoginMode
+                                        ? 'Email, @username, or Phone'
+                                        : 'Email Address',
+                                    prefixIcon: Icon(
+                                      _isLoginMode
+                                          ? Icons.badge_outlined
+                                          : Icons.email_outlined,
+                                    ),
                                   ),
                                   validator: (value) {
-                                    final clean = (value ?? '')
-                                        .trim()
-                                        .replaceFirst(RegExp(r'^@+'), '');
-                                    if (clean.length < 3) {
-                                      return 'Username must be at least 3 characters.';
-                                    }
-                                    if (!RegExp(r'^[a-zA-Z0-9._]+$')
-                                        .hasMatch(clean)) {
-                                      return 'Use letters, numbers, dots, or underscores.';
+                                    if (value == null || value.trim().isEmpty) {
+                                      return 'Required field.';
                                     }
                                     return null;
                                   },
                                 ),
                                 const SizedBox(height: 12),
                                 TextFormField(
-                                  controller: _phoneController,
-                                  keyboardType: TextInputType.phone,
-                                  textInputAction: TextInputAction.next,
+                                  controller: _passwordController,
+                                  obscureText: _obscurePassword,
+                                  textInputAction: TextInputAction.done,
                                   enabled: !_isLoading,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Phone Number',
-                                    hintText: '+91 98765 43210',
-                                    prefixIcon: Icon(Icons.phone_outlined),
+                                  onFieldSubmitted: (_) => _submit(),
+                                  decoration: InputDecoration(
+                                    labelText: 'Password',
+                                    prefixIcon: const Icon(Icons.lock_outline),
+                                    suffixIcon: IconButton(
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          _obscurePassword = !_obscurePassword;
+                                        });
+                                      },
+                                    ),
                                   ),
                                   validator: (value) {
-                                    final digits = (value ?? '')
-                                        .replaceAll(RegExp(r'\D'), '');
-                                    if (digits.length < 10) {
-                                      return 'Enter a valid phone number (10+ digits).';
+                                    if (value == null || value.length < 6) {
+                                      return 'At least 6 characters.';
                                     }
                                     return null;
                                   },
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 20),
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(16),
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        Color(0xFF4F46E5),
+                                        Color(0xFF06B6D4),
+                                      ],
+                                    ),
+                                  ),
+                                  child: FilledButton(
+                                    onPressed: _isLoading ? null : _submit,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: Colors.transparent,
+                                      shadowColor: Colors.transparent,
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 14,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                    ),
+                                    child: _isLoading
+                                        ? const SizedBox(
+                                            height: 20,
+                                            width: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : Text(
+                                            _isLoginMode
+                                                ? 'Login'
+                                                : 'Create Account',
+                                            style: const TextStyle(
+                                              fontSize: 15.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                  ),
+                                ),
                               ],
-                              TextFormField(
-                                controller: _identifierController,
-                                keyboardType: _isLoginMode
-                                    ? TextInputType.text
-                                    : TextInputType.emailAddress,
-                                textInputAction: TextInputAction.next,
-                                autocorrect: false,
-                                enabled: !_isLoading,
-                                decoration: InputDecoration(
-                                  labelText: _isLoginMode
-                                      ? 'Email, @username, or Phone'
-                                      : 'Email Address',
-                                  prefixIcon: Icon(
-                                    _isLoginMode
-                                        ? Icons.badge_outlined
-                                        : Icons.email_outlined,
-                                  ),
-                                ),
-                                validator: (value) {
-                                  final text = value?.trim() ?? '';
-                                  if (text.isEmpty) {
-                                    return _isLoginMode
-                                        ? 'Enter your email, username, or phone.'
-                                        : 'Please enter your email address.';
-                                  }
-                                  if (!_isLoginMode) {
-                                    final emailRegex = RegExp(
-                                      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                                    );
-                                    if (!emailRegex.hasMatch(text)) {
-                                      return 'Please enter a valid email address.';
-                                    }
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _passwordController,
-                                obscureText: _obscurePassword,
-                                textInputAction: TextInputAction.done,
-                                enabled: !_isLoading,
-                                onFieldSubmitted: (_) => _submit(),
-                                decoration: InputDecoration(
-                                  labelText: 'Password',
-                                  prefixIcon: const Icon(Icons.lock_outline),
-                                  suffixIcon: IconButton(
-                                    tooltip: _obscurePassword
-                                        ? 'Show password'
-                                        : 'Hide password',
-                                    icon: Icon(
-                                      _obscurePassword
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
-                                    ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _obscurePassword = !_obscurePassword;
-                                      });
-                                    },
-                                  ),
-                                ),
-                                validator: (value) {
-                                  if (value == null || value.isEmpty) {
-                                    return 'Please enter your password.';
-                                  }
-                                  if (value.length < 6) {
-                                    return 'Password must be at least 6 characters.';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 20),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(18),
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Color(0xFF4F46E5),
-                                      Color(0xFF7C3AED),
-                                      Color(0xFF06B6D4),
-                                    ],
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF4F46E5)
-                                          .withValues(alpha: 0.34),
-                                      blurRadius: 18,
-                                      offset: const Offset(0, 8),
-                                    ),
-                                  ],
-                                ),
-                                child: FilledButton(
-                                  onPressed: _isLoading ? null : _submit,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                    shadowColor: Colors.transparent,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 15,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(18),
-                                    ),
-                                  ),
-                                  child: _isLoading
-                                      ? const SizedBox(
-                                          height: 20,
-                                          width: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : Text(
-                                          _isLoginMode
-                                              ? 'Login'
-                                              : 'Create Account',
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w700,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Center(
-                      child: GlassContainer(
-                        borderRadius: 999,
-                        blurSigma: 18,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
+                        const SizedBox(height: 14),
+                        Center(
+                          child: GlassContainer(
+                            borderRadius: 999,
+                            blurSigma: 16,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 2,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _isLoginMode
+                                      ? "Don't have an account?"
+                                      : 'Already have an account?',
+                                  style: TextStyle(
+                                    color: subColor,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: _isLoading ? null : _toggleMode,
+                                  child: Text(
+                                    _isLoginMode ? 'Sign Up' : 'Login',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _isLoginMode
-                                  ? "Don't have an account?"
-                                  : 'Already have an account?',
-                              style: const TextStyle(
-                                color: Color(0xFF334155),
-                                fontSize: 13,
+                        const SizedBox(height: 16),
+                        Center(
+                          child: GlassContainer(
+                            borderRadius: 999,
+                            blurSigma: 16,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            child: RichText(
+                              text: TextSpan(
+                                style: TextStyle(fontSize: 11.5, color: subColor),
+                                children: [
+                                  const TextSpan(text: 'Created by '),
+                                  TextSpan(
+                                    text: 'Anil Kumar L',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: isDark
+                                          ? const Color(0xFFA5B4FC)
+                                          : const Color(0xFF3730A3),
+                                    ),
+                                  ),
+                                  const TextSpan(text: '  •  '),
+                                  TextSpan(
+                                    text: '@the_pri_me',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark
+                                          ? const Color(0xFFF472B6)
+                                          : const Color(0xFFDB2777),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            TextButton(
-                              onPressed: _isLoading ? null : _toggleMode,
-                              child: Text(_isLoginMode ? 'Sign Up' : 'Login'),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),

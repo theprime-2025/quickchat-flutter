@@ -52,6 +52,8 @@ class _ResponsiveHomeState extends State<ResponsiveHome> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < ResponsiveHome.desktopBreakpoint) {
@@ -70,32 +72,24 @@ class _ResponsiveHomeState extends State<ResponsiveHome> {
                       maxHeight: 900,
                     ),
                     child: GlassContainer(
-                      borderRadius: 30,
-                      blurSigma: 28,
-                      borderWidth: 1.4,
+                      borderRadius: 28,
+                      blurSigma: 26,
+                      borderWidth: 1.2,
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [
-                          Colors.white.withValues(alpha: 0.42),
-                          Colors.white.withValues(alpha: 0.22),
-                        ],
+                        colors: isDark
+                            ? [
+                                Colors.white.withValues(alpha: 0.06),
+                                Colors.white.withValues(alpha: 0.02),
+                              ]
+                            : [
+                                Colors.white.withValues(alpha: 0.44),
+                                Colors.white.withValues(alpha: 0.22),
+                              ],
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF1E1B4B).withValues(alpha: 0.16),
-                          blurRadius: 42,
-                          offset: const Offset(0, 18),
-                        ),
-                        BoxShadow(
-                          color: Colors.white.withValues(alpha: 0.65),
-                          blurRadius: 1,
-                          offset: const Offset(0, -1),
-                        ),
-                      ],
                       child: Row(
                         children: [
-                          // Left glass sidebar (Inbox, Filters, Bots, Groups, QR)
                           SizedBox(
                             width: 360,
                             child: UsersScreen(
@@ -106,26 +100,24 @@ class _ResponsiveHomeState extends State<ResponsiveHome> {
                               },
                             ),
                           ),
-                          // Subtle translucent vertical glass divider
                           Container(
-                            width: 1.2,
-                            color: Colors.white.withValues(alpha: 0.62),
+                            width: 1,
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : Colors.white.withValues(alpha: 0.62),
                           ),
-                          // Right glass workspace (Active Chat / AI Bot / Group)
+                          // Direct keyed switch so messages always open immediately
                           Expanded(
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 240),
-                              child: ChatScreen(
-                                key: ValueKey(_selected.id),
-                                embedded: true,
-                                peerUid: _selected.id,
-                                peerName: _selected.title,
-                                peerUsername: _selected.username,
-                                isGroup: _selected.isGroup,
-                                isBot: _selected.isBot,
-                                memberCount: _selected.memberCount,
-                                accentColor: _selected.accentColor,
-                              ),
+                            child: ChatScreen(
+                              key: ValueKey('desktop_${_selected.id}'),
+                              embedded: true,
+                              peerUid: _selected.id,
+                              peerName: _selected.title,
+                              peerUsername: _selected.username,
+                              isGroup: _selected.isGroup,
+                              isBot: _selected.isBot,
+                              memberCount: _selected.memberCount,
+                              accentColor: _selected.accentColor,
                             ),
                           ),
                         ],
