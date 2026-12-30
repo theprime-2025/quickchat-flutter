@@ -119,6 +119,18 @@ class _AuthScreenState extends State<AuthScreen> {
         .toLowerCase();
     final phone = _phoneController.text.trim();
 
+    if (!ThemeController.firebaseReady) {
+      if (!_isLoginMode) {
+        if (fullName.isNotEmpty) ThemeController.localName = fullName;
+        if (username.isNotEmpty) ThemeController.localUsername = username;
+        if (phone.isNotEmpty) ThemeController.localPhone = phone;
+        if (identifier.isNotEmpty) ThemeController.localEmail = identifier;
+      }
+      if (mounted) setState(() => _isLoading = false);
+      ThemeController.localSignedIn.value = true;
+      return;
+    }
+
     try {
       if (_isLoginMode) {
         final email = await _resolveEmailForLogin(identifier);

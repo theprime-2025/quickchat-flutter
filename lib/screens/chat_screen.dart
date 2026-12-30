@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/bot_service.dart';
+import '../services/theme_controller.dart';
 import '../widgets/dynamic_island.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/typing_indicator.dart';
@@ -120,7 +121,9 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    _currentUid = FirebaseAuth.instance.currentUser?.uid ?? 'local_user';
+    _currentUid = ThemeController.firebaseReady
+        ? (FirebaseAuth.instance.currentUser?.uid ?? ThemeController.localUid)
+        : ThemeController.localUid;
     _chatRoomId = widget.isGroup
         ? widget.peerUid
         : ChatScreen.buildChatRoomId(_currentUid, widget.peerUid);
@@ -138,6 +141,18 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         );
       }
+    } else if (!ThemeController.firebaseReady) {
+      _localMessages.add(
+        _LocalMessage(
+          id: 'preview_${_msgSeq++}',
+          senderId: widget.isGroup ? 'uid_priya' : widget.peerUid,
+          senderName: widget.isGroup ? 'Priya Sharma' : widget.peerName,
+          text: widget.isGroup
+              ? '@${ThemeController.localUsername} welcome to **${widget.peerName}**! (Local preview — add Firebase config for live cloud sync.)'
+              : 'Hi! Send a message, file attachment, or live GPS location pin.',
+          timeLabel: _formatNow(),
+        ),
+      );
     }
   }
 
@@ -252,7 +267,7 @@ class _ChatScreenState extends State<ChatScreen> {
             (updated) {
               if (!mounted) return;
               setState(() => _lastLivePosition = updated);
-              if (!widget.isBot) {
+              if (!widget.isBot && ThemeController.firebaseReady) {
                 final col = widget.isGroup ? 'groups' : 'chats';
                 FirebaseFirestore.instance
                     .collection(col)
@@ -327,7 +342,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (overrideText == null) _messageController.clear();
     final nowLabel = _formatNow();
 
-    if (widget.isBot) {
+    if (widget.isBot || !ThemeController.firebaseReady) {
       setState(() {
         _localMessages.insert(
           0,
@@ -484,7 +499,7 @@ class _ChatScreenState extends State<ChatScreen> {
         Column(
           children: [
             Expanded(
-              child: widget.isBot
+              child: (widget.isBot || !ThemeController.firebaseReady)
                   ? ListView.builder(
                       reverse: true,
                       padding: EdgeInsets.fromLTRB(

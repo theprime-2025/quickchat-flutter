@@ -1,18 +1,16 @@
-# Required Screenshots
+# Project Screenshots
 
-Place the following screenshot files in this `screenshots/` folder so that both `README.md` and `REPORT.md` render properly on GitHub and during report export:
+The following UI preview screenshots and showcase banners are included in this folder and rendered in `README.md`:
 
-| File Name | Description |
-| --- | --- |
-| `login.png` | Login screen showing email/password fields, Login button, and Sign Up toggle |
-| `signup.png` | Sign Up screen showing Full Name, Email, Password fields, and Create Account button |
-| `users_list.png` | Users list screen displaying registered users with `CircleAvatar` initials and logout icon |
-| `chat_room.png` | 1-to-1 chat screen showing sent (indigo, right) and received (light, left) message bubbles with timestamps |
-| `firestore_console.png` | Firebase Console showing the `users` collection and `chats/{chatRoomId}/messages` subcollection |
-| `github_repo.png` | Screenshot of the uploaded GitHub repository at `https://github.com/theprime-2025/quickchat-flutter` |
+| File Name | Status | Description |
+| --- | --- | --- |
+| `login.png` | Included (UI Preview) | Android Liquid Glass Login screen |
+| `signup.png` | Included (UI Preview) | Android Liquid Glass Sign Up screen |
+| `users_list.png` | Included (UI Preview) | Users list screen with `CircleAvatar` initials |
+| `chat_room.png` | Included (UI Preview) | 1-to-1 chat screen with sent/received bubbles |
+| `showcase_banner.png` | Included (Banner) | 16:9 dark-indigo keynote showcase banner |
+| `liquid_glass_showcase.png` | Included (Banner) | 16:9 Liquid Glass edition presentation banner |
+| `firestore_console.png` | Pending live capture | Capture from Firebase Console after `flutterfire configure` |
+| `github_repo.png` | Pending live capture | Capture from `https://github.com/theprime-2025/quickchat-flutter` |
 
-## Capture Tips
-
-- Use PNG format with consistent portrait dimensions for app screens (`login.png`, `signup.png`, `users_list.png`, `chat_room.png`).
-- Use desktop browser captures for `firestore_console.png` and `github_repo.png`.
-- Avoid capturing sensitive credentials or personal API keys in `firestore_console.png`.
+> **Note:** `login.png`, `signup.png`, `users_list.png`, and `chat_room.png` are generated UI preview mockups. For final academic submission in `REPORT.md`, replace them with real device captures after configuring your Firebase project.

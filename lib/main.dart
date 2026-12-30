@@ -13,9 +13,16 @@ import 'services/theme_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    // options: DefaultFirebaseOptions.currentPlatform,
-  );
+  try {
+    await Firebase.initializeApp(
+      // options: DefaultFirebaseOptions.currentPlatform,
+    );
+    ThemeController.firebaseReady = true;
+  } catch (_) {
+    // No google-services.json / firebase_options.dart yet: run cleanly in
+    // local preview mode instead of crashing on launch.
+    ThemeController.firebaseReady = false;
+  }
   runApp(const QuickChatApp());
 }
 
@@ -90,13 +97,23 @@ class QuickChatApp extends StatelessWidget {
   }
 }
 
-/// Listens to Firebase authentication state changes and routes the user
-/// to either [ResponsiveHome] (signed in, mobile or laptop) or [AuthScreen].
+/// Routes users to [ResponsiveHome] when authenticated or [AuthScreen] when
+/// signed out. Falls back cleanly to local preview mode if Firebase is not
+/// configured in the build yet.
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
+    if (!ThemeController.firebaseReady) {
+      return ValueListenableBuilder<bool>(
+        valueListenable: ThemeController.localSignedIn,
+        builder: (context, signedIn, _) {
+          return signedIn ? const ResponsiveHome() : const AuthScreen();
+        },
+      );
+    }
+
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
