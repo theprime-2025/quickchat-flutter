@@ -113,6 +113,12 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Future<void> _loadCurrentUserProfile() async {
+    if (!ThemeController.firebaseReady) {
+      _myName = ThemeController.localName;
+      _myUsername = ThemeController.localUsername;
+      _myPhone = ThemeController.localPhone;
+      return;
+    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     _myName = user.displayName ?? user.email?.split('@').first ?? 'User';
@@ -155,7 +161,11 @@ class _UsersScreenState extends State<UsersScreen> {
       ),
     );
     if (shouldLogout == true) {
-      await FirebaseAuth.instance.signOut();
+      if (!ThemeController.firebaseReady) {
+        ThemeController.localSignedIn.value = false;
+      } else {
+        await FirebaseAuth.instance.signOut();
+      }
     }
   }
 
@@ -191,19 +201,21 @@ class _UsersScreenState extends State<UsersScreen> {
 
     if (name == null || name.isEmpty || !mounted) return;
     final id = 'group_${DateTime.now().millisecondsSinceEpoch}';
-    final user = FirebaseAuth.instance.currentUser;
 
-    try {
-      await FirebaseFirestore.instance.collection('groups').doc(id).set({
-        'groupId': id,
-        'name': name,
-        'createdBy': user?.uid ?? '',
-        'members': [if (user != null) user.uid],
-        'lastMessage': 'Group created — start chatting!',
-        'lastMessageTime': FieldValue.serverTimestamp(),
-      });
-    } catch (_) {
-      // Keeps local group visible if Firestore isn't configured.
+    if (ThemeController.firebaseReady) {
+      final user = FirebaseAuth.instance.currentUser;
+      try {
+        await FirebaseFirestore.instance.collection('groups').doc(id).set({
+          'groupId': id,
+          'name': name,
+          'createdBy': user?.uid ?? '',
+          'members': [if (user != null) user.uid],
+          'lastMessage': 'Group created — start chatting!',
+          'lastMessageTime': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {
+        // Keeps local group visible if Firestore isn't configured.
+      }
     }
 
     final item = _InboxItem(
@@ -292,86 +304,60 @@ class _UsersScreenState extends State<UsersScreen> {
     final subColor = isDark
         ? Colors.white.withValues(alpha: 0.68)
         : const Color(0xFF475569);
-    final currentUser = FirebaseAuth.instance.currentUser;
     final topPadding = widget.embedded ? 8.0 : MediaQuery.paddingOf(context).top;
+    final firebaseReady = ThemeController.firebaseReady;
+    final currentUser = firebaseReady ? FirebaseAuth.instance.currentUser : null;
+    final myUid = firebaseReady
+        ? (currentUser?.uid ?? ThemeController.localUid)
+        : ThemeController.localUid;
+    final myEmail = firebaseReady
+        ? (currentUser?.email ?? '')
+        : ThemeController.localEmail;
 
-    final bodyContent = currentUser == null
-        ? const Center(child: Text('Not signed in.'))
-        : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: FirebaseFirestore.instance
-                .collection('users')
-                .orderBy('name')
-                .snapshots(),
-            builder: (context, snapshot) {
-              final userItems = (snapshot.data?.docs ?? [])
-                  .where((doc) {
-                    final uid = doc.data()['uid'] as String? ?? doc.id;
-                    return uid != currentUser.uid;
-                  })
-                  .map((doc) {
-                    final data = doc.data();
-                    final peerUid = data['uid'] as String? ?? doc.id;
-                    final peerName =
-                        (data['name'] as String?)?.trim().isNotEmpty == true
-                        ? (data['name'] as String).trim()
-                        : 'Unnamed User';
-                    final handle = data['username'] as String? ?? '';
-                    final email = data['email'] as String? ?? '';
-                    return _InboxItem(
-                      id: peerUid,
-                      title: peerName,
-                      subtitle: handle.isNotEmpty ? '@$handle' : email,
-                      initials: UsersScreen.getInitials(peerName),
-                      timeLabel: 'Tap',
-                      accentColor: const Color(0xFF4F46E5),
-                      username: handle,
-                    );
-                  })
-                  .toList();
+    Widget buildInbox(List<_InboxItem> userItems) {
+      final botItems = _buildBotItems();
+      final allItems = [
+        ...botItems,
+        ..._localGroups.map((g) {
+          final isRead = _readIds.contains(g.id);
+          return _InboxItem(
+            id: g.id,
+            title: g.title,
+            subtitle: g.subtitle,
+            initials: g.initials,
+            timeLabel: g.timeLabel,
+            accentColor: g.accentColor,
+            isGroup: g.isGroup,
+            hasMention: g.hasMention,
+            unreadCount: isRead ? 0 : g.unreadCount,
+            memberCount: g.memberCount,
+          );
+        }),
+        ...userItems,
+      ];
 
-              final botItems = _buildBotItems();
-              final allItems = [
-                ...botItems,
-                ..._localGroups.map((g) {
-                  final isRead = _readIds.contains(g.id);
-                  return _InboxItem(
-                    id: g.id,
-                    title: g.title,
-                    subtitle: g.subtitle,
-                    initials: g.initials,
-                    timeLabel: g.timeLabel,
-                    accentColor: g.accentColor,
-                    isGroup: g.isGroup,
-                    hasMention: g.hasMention,
-                    unreadCount: isRead ? 0 : g.unreadCount,
-                    memberCount: g.memberCount,
-                  );
-                }),
-                ...userItems,
-              ];
+      final unreadTotal = allItems.fold<int>(
+        0,
+        (total, item) => total + item.unreadCount,
+      );
 
-              final unreadTotal = allItems.fold<int>(
-                0,
-                (total, item) => total + item.unreadCount,
-              );
+      final visibleItems = allItems.where((item) {
+        switch (_filter) {
+          case _InboxFilter.all:
+            return true;
+          case _InboxFilter.unread:
+            return item.unreadCount > 0;
+          case _InboxFilter.groups:
+            return item.isGroup;
+          case _InboxFilter.mentions:
+            return item.hasMention;
+          case _InboxFilter.bots:
+            return item.isBot;
+        }
+      }).toList();
 
-              final visibleItems = allItems.where((item) {
-                switch (_filter) {
-                  case _InboxFilter.all:
-                    return true;
-                  case _InboxFilter.unread:
-                    return item.unreadCount > 0;
-                  case _InboxFilter.groups:
-                    return item.isGroup;
-                  case _InboxFilter.mentions:
-                    return item.hasMention;
-                  case _InboxFilter.bots:
-                    return item.isBot;
-                }
-              }).toList();
-
-              return Stack(
-                children: [
+      return Stack(
+        children: [
                   ListView(
                     padding: EdgeInsets.fromLTRB(
                       12,
@@ -527,9 +513,9 @@ class _UsersScreenState extends State<UsersScreen> {
                                 isDark: isDark,
                                 onPressed: () => showQrIdSheet(
                                   context,
-                                  uid: currentUser.uid,
+                                  uid: myUid,
                                   name: _myName,
-                                  email: currentUser.email ?? '',
+                                  email: myEmail,
                                   username: _myUsername,
                                   phoneNumber: _myPhone,
                                 ),
@@ -611,6 +597,63 @@ class _UsersScreenState extends State<UsersScreen> {
                   ),
                 ],
               );
+    }
+
+    final bodyContent = !firebaseReady
+        ? buildInbox(const [
+            _InboxItem(
+              id: 'uid_priya',
+              title: 'Priya Sharma',
+              subtitle: '@priya_s • Preview contact',
+              initials: 'PS',
+              timeLabel: '10:12 AM',
+              accentColor: Color(0xFF4F46E5),
+              username: 'priya_s',
+            ),
+            _InboxItem(
+              id: 'uid_aarav',
+              title: 'Aarav Rao',
+              subtitle: '@aarav_rao • Preview contact',
+              initials: 'AR',
+              timeLabel: '09:45 AM',
+              accentColor: Color(0xFF0EA5E9),
+              username: 'aarav_rao',
+            ),
+          ])
+        : currentUser == null
+        ? const Center(child: Text('Not signed in.'))
+        : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance
+                .collection('users')
+                .orderBy('name')
+                .snapshots(),
+            builder: (context, snapshot) {
+              final userItems = (snapshot.data?.docs ?? [])
+                  .where((doc) {
+                    final uid = doc.data()['uid'] as String? ?? doc.id;
+                    return uid != currentUser.uid;
+                  })
+                  .map((doc) {
+                    final data = doc.data();
+                    final peerUid = data['uid'] as String? ?? doc.id;
+                    final peerName =
+                        (data['name'] as String?)?.trim().isNotEmpty == true
+                        ? (data['name'] as String).trim()
+                        : 'Unnamed User';
+                    final handle = data['username'] as String? ?? '';
+                    final email = data['email'] as String? ?? '';
+                    return _InboxItem(
+                      id: peerUid,
+                      title: peerName,
+                      subtitle: handle.isNotEmpty ? '@$handle' : email,
+                      initials: UsersScreen.getInitials(peerName),
+                      timeLabel: 'Tap',
+                      accentColor: const Color(0xFF4F46E5),
+                      username: handle,
+                    );
+                  })
+                  .toList();
+              return buildInbox(userItems);
             },
           );
 
