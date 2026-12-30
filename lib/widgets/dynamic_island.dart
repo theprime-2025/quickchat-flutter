@@ -3,8 +3,7 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
-/// Represents an incoming message notification displayed inside the
-/// translucent glass Dynamic Island pill.
+/// Incoming message notification payload for [DynamicIslandBanner].
 class IslandNotification {
   const IslandNotification({
     required this.senderName,
@@ -25,9 +24,8 @@ class IslandNotification {
   final VoidCallback? onTap;
 }
 
-/// Animated iOS-style translucent frosted Liquid Glass Dynamic Island pill.
-/// Uses `BackdropFilter` blur, transparent tinted gradient fill, and specular
-/// glass border highlights so background colors visibly shine through.
+/// Calm, translucent Liquid Glass Dynamic Island notification pill supporting
+/// both Light and Black/Dark themes with smooth `easeOutCubic` motion.
 class DynamicIslandBanner extends StatefulWidget {
   const DynamicIslandBanner({
     super.key,
@@ -67,9 +65,10 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final active = widget.notification;
     final expanded = active != null;
-    final radius = BorderRadius.circular(expanded ? 30 : 20);
+    final radius = BorderRadius.circular(expanded ? 28 : 20);
 
     return Center(
       child: GestureDetector(
@@ -81,24 +80,19 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
         },
         onHorizontalDragEnd: (_) => widget.onDismiss?.call(),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 360),
-          curve: Curves.easeOutBack,
-          width: expanded ? 332 : (widget.unreadTotal > 0 ? 156 : 118),
-          height: expanded ? 62 : 29,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          width: expanded ? 330 : (widget.unreadTotal > 0 ? 150 : 114),
+          height: expanded ? 60 : 28,
           decoration: BoxDecoration(
             borderRadius: radius,
             boxShadow: [
               BoxShadow(
-                color: expanded
-                    ? active.accentColor.withValues(alpha: 0.30)
+                color: isDark
+                    ? Colors.black.withValues(alpha: 0.42)
                     : const Color(0xFF1E1B4B).withValues(alpha: 0.14),
-                blurRadius: expanded ? 24 : 14,
-                offset: const Offset(0, 6),
-              ),
-              BoxShadow(
-                color: Colors.white.withValues(alpha: 0.45),
-                blurRadius: 1,
-                offset: const Offset(0, -0.5),
+                blurRadius: expanded ? 20 : 12,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
@@ -106,9 +100,7 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
             borderRadius: radius,
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 360),
-                curve: Curves.easeOutBack,
+              child: Container(
                 padding: EdgeInsets.symmetric(
                   horizontal: expanded ? 12 : 10,
                   vertical: expanded ? 8 : 4,
@@ -120,23 +112,30 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
                     end: Alignment.bottomRight,
                     colors: expanded
                         ? [
-                            const Color(0xFF0F172A).withValues(alpha: 0.44),
-                            active.accentColor.withValues(alpha: 0.28),
+                            const Color(0xFF0F172A).withValues(alpha: 0.56),
+                            active.accentColor.withValues(alpha: 0.34),
+                          ]
+                        : isDark
+                        ? [
+                            Colors.white.withValues(alpha: 0.14),
+                            Colors.white.withValues(alpha: 0.06),
                           ]
                         : [
-                            Colors.white.withValues(alpha: 0.46),
-                            const Color(0xFF312E81).withValues(alpha: 0.22),
+                            Colors.white.withValues(alpha: 0.52),
+                            const Color(0xFF312E81).withValues(alpha: 0.20),
                           ],
                   ),
                   border: Border.all(
                     color: expanded
-                        ? Colors.white.withValues(alpha: 0.52)
-                        : Colors.white.withValues(alpha: 0.68),
-                    width: 1.2,
+                        ? Colors.white.withValues(alpha: 0.45)
+                        : isDark
+                        ? Colors.white.withValues(alpha: 0.20)
+                        : Colors.white.withValues(alpha: 0.72),
+                    width: 1.1,
                   ),
                 ),
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
+                  duration: const Duration(milliseconds: 180),
                   child: expanded
                       ? Row(
                           key: ValueKey(
@@ -144,20 +143,13 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
                           ),
                           children: [
                             Container(
-                              width: 38,
-                              height: 38,
+                              width: 36,
+                              height: 36,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  colors: [
-                                    active.accentColor.withValues(alpha: 0.92),
-                                    active.accentColor.withValues(alpha: 0.62),
-                                  ],
-                                ),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.65),
-                                  width: 1.1,
+                                color: active.accentColor.withValues(
+                                  alpha: 0.90,
                                 ),
                               ),
                               child: Text(
@@ -165,7 +157,7 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 13,
+                                  fontSize: 12.5,
                                 ),
                               ),
                             ),
@@ -183,7 +175,7 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
                                             color: Colors.white,
-                                            fontSize: 13,
+                                            fontSize: 12.5,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
@@ -196,8 +188,7 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
                                             vertical: 1,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: const Color(0xFFEC4899)
-                                                .withValues(alpha: 0.88),
+                                            color: const Color(0xFFEC4899),
                                             borderRadius: BorderRadius.circular(
                                               8,
                                             ),
@@ -220,7 +211,7 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: Colors.white.withValues(
-                                        alpha: 0.90,
+                                        alpha: 0.88,
                                       ),
                                       fontSize: 11.5,
                                     ),
@@ -232,9 +223,8 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
                             Text(
                               active.timeLabel,
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.80),
+                                color: Colors.white.withValues(alpha: 0.75),
                                 fontSize: 10,
-                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
@@ -250,17 +240,7 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
                                 shape: BoxShape.circle,
                                 color: widget.unreadTotal > 0
                                     ? const Color(0xFF10B981)
-                                    : const Color(0xFF4F46E5),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color:
-                                        (widget.unreadTotal > 0
-                                                ? const Color(0xFF10B981)
-                                                : const Color(0xFF4F46E5))
-                                            .withValues(alpha: 0.65),
-                                    blurRadius: 6,
-                                  ),
-                                ],
+                                    : const Color(0xFF6366F1),
                               ),
                             ),
                             const SizedBox(width: 6),
@@ -270,8 +250,10 @@ class _DynamicIslandBannerState extends State<DynamicIslandBanner> {
                                     ? '${widget.unreadTotal} unread'
                                     : 'QuickChat',
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFF1E1B4B),
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF1E1B4B),
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),

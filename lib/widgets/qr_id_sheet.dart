@@ -30,56 +30,58 @@ Future<void> showQrIdSheet(
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (sheetContext) {
-      return TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0.90, end: 1.0),
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutBack,
-        builder: (context, scale, child) {
-          return Transform.scale(scale: scale, child: child);
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          child: GlassContainer(
-            borderRadius: 32,
-            blurSigma: 28,
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.88),
-                const Color(0xFFE0E7FF).withValues(alpha: 0.74),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF94A3B8).withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
+      final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
+      final titleCol = isDark ? Colors.white : const Color(0xFF1E1B4B);
+      final subCol = isDark ? Colors.white70 : const Color(0xFF475569);
+
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: GlassContainer(
+          borderRadius: 30,
+          blurSigma: 26,
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: isDark
+                ? [
+                    const Color(0xFF111827).withValues(alpha: 0.90),
+                    const Color(0xFF1E1B4B).withValues(alpha: 0.84),
+                  ]
+                : [
+                    Colors.white.withValues(alpha: 0.90),
+                    const Color(0xFFE0E7FF).withValues(alpha: 0.78),
+                  ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF94A3B8).withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                const SizedBox(height: 18),
-                const Text(
-                  'My QuickChat ID',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E1B4B),
-                  ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'My QuickChat ID',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: titleCol,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  cleanUser.isNotEmpty ? '@$cleanUser • $name' : name,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF475569),
-                  ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                cleanUser.isNotEmpty ? '@$cleanUser • $name' : name,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: subCol,
                 ),
+              ),
                 const SizedBox(height: 18),
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -180,10 +182,9 @@ Future<void> showQrIdSheet(
                         child: const Text('Done'),
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
       );

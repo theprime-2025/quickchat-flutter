@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/bot_service.dart';
@@ -21,6 +22,10 @@ class _LocalMessage {
     this.attachmentName,
     this.attachmentSize,
     this.attachmentExt,
+    this.latitude,
+    this.longitude,
+    this.accuracyMeters,
+    this.isLiveLocation = false,
   });
 
   final String id;
@@ -31,11 +36,15 @@ class _LocalMessage {
   final String? attachmentName;
   final String? attachmentSize;
   final String? attachmentExt;
+  final double? latitude;
+  final double? longitude;
+  final double? accuracyMeters;
+  final bool isLiveLocation;
 }
 
-/// Real-time 1-to-1, group, and AI bot chat screen with animated message
-/// bubbles, 3-dot typing indicator, Dynamic Island pings, rich markdown
-/// formatting, @mentions, file attachments, and quick-ask prompt chips.
+/// Real-time 1-to-1, group, and AI bot chat screen with Light/Black Dark glass
+/// theming, real-time GPS location sharing (`geolocator`), file attachments,
+/// @mentions, calm micro-transitions, and desktop split-pane compatibility.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
@@ -72,6 +81,11 @@ class ChatScreen extends StatefulWidget {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
+  /// Formats GPS coordinates into a clean 5-decimal string.
+  static String formatCoordinates(double lat, double lng) {
+    return '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}';
+  }
+
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -80,13 +94,17 @@ class _ChatScreenState extends State<ChatScreen> {
   final _messageController = TextEditingController();
   bool _isSending = false;
   bool _isBotTyping = false;
+  bool _isSharingLiveLocation = false;
+  String? _locationError;
+  Position? _lastLivePosition;
+  StreamSubscription<Position>? _positionSubscription;
   IslandNotification? _islandNotification;
   Timer? _botTimer;
   int _msgSeq = 0;
 
   late final String _currentUid;
   late final String _chatRoomId;
-  final List<_LocalMessage> _botMessages = [];
+  final List<_LocalMessage> _localMessages = [];
 
   static const List<String> _quickPrompts = [
     '(12 + 8) * 5',
@@ -110,7 +128,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (widget.isBot) {
       final bot = BotService.findById(widget.peerUid);
       if (bot != null) {
-        _botMessages.add(
+        _localMessages.add(
           _LocalMessage(
             id: 'welcome_${_msgSeq++}',
             senderId: bot.uid,
@@ -126,6 +144,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _botTimer?.cancel();
+    _positionSubscription?.cancel();
     _messageController.dispose();
     super.dispose();
   }
@@ -162,6 +181,112 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Future<void> _toggleLiveLocationSharing() async {
+    if (_isSharingLiveLocation) {
+      await _positionSubscription?.cancel();
+      _positionSubscription = null;
+      if (mounted) {
+        setState(() {
+          _isSharingLiveLocation = false;
+          _locationError = null;
+        });
+      }
+      return;
+    }
+
+    setState(() => _locationError = null);
+
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        setState(() {
+          _locationError =
+              'Location services are disabled. Enable GPS to share live location.';
+        });
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        setState(() {
+          _locationError =
+              'Location permission denied. Allow access in device/browser settings.';
+        });
+        return;
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _isSharingLiveLocation = true;
+        _lastLivePosition = pos;
+      });
+
+      await _sendMessage(
+        overrideText: 'Live location shared',
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        accuracyMeters: pos.accuracy,
+        isLiveLocation: true,
+      );
+
+      // Stream live GPS updates whenever the user moves >= 15 meters
+      _positionSubscription?.cancel();
+      _positionSubscription =
+          Geolocator.getPositionStream(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 15,
+            ),
+          ).listen(
+            (updated) {
+              if (!mounted) return;
+              setState(() => _lastLivePosition = updated);
+              if (!widget.isBot) {
+                final col = widget.isGroup ? 'groups' : 'chats';
+                FirebaseFirestore.instance
+                    .collection(col)
+                    .doc(_chatRoomId)
+                    .set({
+                      'liveLocation': {
+                        'senderId': _currentUid,
+                        'latitude': updated.latitude,
+                        'longitude': updated.longitude,
+                        'accuracy': updated.accuracy,
+                        'updatedAt': FieldValue.serverTimestamp(),
+                      },
+                    }, SetOptions(merge: true));
+              }
+            },
+            onError: (Object err) {
+              if (mounted) {
+                setState(() {
+                  _locationError = 'Live location stream error: $err';
+                  _isSharingLiveLocation = false;
+                });
+              }
+            },
+          );
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _locationError = 'Unable to retrieve GPS location: $e';
+          _isSharingLiveLocation = false;
+        });
+      }
+    }
+  }
+
   Future<void> _pickAndSendAttachment() async {
     try {
       final file = await FilePicker.pickFile();
@@ -190,9 +315,13 @@ class _ChatScreenState extends State<ChatScreen> {
     String? attachmentName,
     String? attachmentSize,
     String? attachmentExt,
+    double? latitude,
+    double? longitude,
+    double? accuracyMeters,
+    bool isLiveLocation = false,
   }) async {
     final text = (overrideText ?? _messageController.text).trim();
-    if (text.isEmpty && attachmentName == null) return;
+    if (text.isEmpty && attachmentName == null && latitude == null) return;
     if (_isSending) return;
 
     if (overrideText == null) _messageController.clear();
@@ -200,7 +329,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
     if (widget.isBot) {
       setState(() {
-        _botMessages.insert(
+        _localMessages.insert(
           0,
           _LocalMessage(
             id: 'm_${_msgSeq++}',
@@ -211,22 +340,28 @@ class _ChatScreenState extends State<ChatScreen> {
             attachmentName: attachmentName,
             attachmentSize: attachmentSize,
             attachmentExt: attachmentExt,
+            latitude: latitude,
+            longitude: longitude,
+            accuracyMeters: accuracyMeters,
+            isLiveLocation: isLiveLocation,
           ),
         );
         _isBotTyping = true;
       });
 
-      final reply = attachmentName != null
-          ? 'Received file **"$attachmentName"** ($attachmentSize)! Ask me anything about math, coding, science, or your QuickChat project.'
+      final reply = latitude != null && longitude != null
+          ? 'Live location pinned at **${ChatScreen.formatCoordinates(latitude, longitude)}** (±${accuracyMeters?.toStringAsFixed(0) ?? '0'}m).'
+          : attachmentName != null
+          ? 'Received file **"$attachmentName"** ($attachmentSize)!'
           : BotService.generateReply(widget.peerUid, text);
 
       _botTimer?.cancel();
-      _botTimer = Timer(const Duration(milliseconds: 650), () {
+      _botTimer = Timer(const Duration(milliseconds: 520), () {
         if (!mounted) return;
         final replyTime = _formatNow();
         setState(() {
           _isBotTyping = false;
-          _botMessages.insert(
+          _localMessages.insert(
             0,
             _LocalMessage(
               id: 'm_${_msgSeq++}',
@@ -260,7 +395,9 @@ class _ChatScreenState extends State<ChatScreen> {
       await roomRef.set({
         if (!widget.isGroup)
           'participants': [_currentUid, widget.peerUid]..sort(),
-        'lastMessage': attachmentName ?? text,
+        'lastMessage': latitude != null
+            ? 'Live location (${ChatScreen.formatCoordinates(latitude, longitude!)})'
+            : (attachmentName ?? text),
         'lastMessageTime': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
@@ -273,17 +410,25 @@ class _ChatScreenState extends State<ChatScreen> {
         'attachmentName': ?attachmentName,
         'attachmentSize': ?attachmentSize,
         'attachmentExt': ?attachmentExt,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
+        'accuracyMeters': ?accuracyMeters,
+        if (isLiveLocation) 'isLiveLocation': true,
       });
 
-      if (mounted && text.contains('@')) {
+      if (mounted && (text.contains('@') || isLiveLocation)) {
         setState(() {
           _islandNotification = IslandNotification(
-            senderName: 'Mention Sent',
-            initials: '@',
-            message: text,
+            senderName: isLiveLocation ? 'Live Location' : 'Mention Sent',
+            initials: isLiveLocation ? 'GPS' : '@',
+            message: isLiveLocation
+                ? ChatScreen.formatCoordinates(latitude!, longitude!)
+                : text,
             timeLabel: nowLabel,
-            accentColor: const Color(0xFF06B6D4),
-            isMention: true,
+            accentColor: isLiveLocation
+                ? const Color(0xFF10B981)
+                : const Color(0xFF06B6D4),
+            isMention: !isLiveLocation,
           );
         });
       }
@@ -300,17 +445,13 @@ class _ChatScreenState extends State<ChatScreen> {
           );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSending = false);
-      }
+      if (mounted) setState(() => _isSending = false);
     }
   }
 
-  Widget _buildSubtitle() {
+  Widget _buildSubtitle(bool isDark) {
     final label = widget.isBot
-        ? (_isBotTyping
-              ? 'Thinking...'
-              : 'Smart AI • Fast accurate answers')
+        ? (_isBotTyping ? 'Thinking...' : 'Smart AI • Fast accurate answers')
         : widget.isGroup
         ? 'Group • ${widget.memberCount} members'
         : widget.peerUsername.isNotEmpty
@@ -323,7 +464,9 @@ class _ChatScreenState extends State<ChatScreen> {
         fontSize: 11.5,
         color: _isBotTyping
             ? widget.accentColor
-            : const Color(0xFF475569),
+            : (isDark
+                  ? Colors.white.withValues(alpha: 0.65)
+                  : const Color(0xFF475569)),
         fontWeight: _isBotTyping ? FontWeight.w600 : FontWeight.normal,
       ),
     );
@@ -331,362 +474,416 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final headingColor = isDark ? Colors.white : const Color(0xFF1E1B4B);
     final topPadding = widget.embedded ? 8.0 : MediaQuery.paddingOf(context).top;
     final collectionPath = widget.isGroup ? 'groups' : 'chats';
 
     final content = Stack(
+      children: [
+        Column(
           children: [
-            Column(
-              children: [
-                Expanded(
-                  child: widget.isBot
-                      ? ListView.builder(
+            Expanded(
+              child: widget.isBot
+                  ? ListView.builder(
+                      reverse: true,
+                      padding: EdgeInsets.fromLTRB(
+                        14,
+                        topPadding + 118,
+                        14,
+                        8,
+                      ),
+                      itemCount:
+                          _localMessages.length + (_isBotTyping ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (_isBotTyping && index == 0) {
+                          return TypingIndicatorBubble(
+                            label: '${widget.peerName} is thinking',
+                            accentColor: widget.accentColor,
+                          );
+                        }
+                        final msg =
+                            _localMessages[_isBotTyping ? index - 1 : index];
+                        return _GlassMessageBubble(
+                          text: msg.text,
+                          senderName: msg.senderName,
+                          timeLabel: msg.timeLabel,
+                          isMe: msg.senderId == _currentUid,
+                          showSender: false,
+                          isDark: isDark,
+                          accentColor: widget.accentColor,
+                          attachmentName: msg.attachmentName,
+                          attachmentSize: msg.attachmentSize,
+                          attachmentExt: msg.attachmentExt,
+                          latitude: msg.latitude,
+                          longitude: msg.longitude,
+                          accuracyMeters: msg.accuracyMeters,
+                          isLiveLocation: msg.isLiveLocation,
+                        );
+                      },
+                    )
+                  : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                      stream: FirebaseFirestore.instance
+                          .collection(collectionPath)
+                          .doc(_chatRoomId)
+                          .collection('messages')
+                          .orderBy('timestamp', descending: true)
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+
+                        if (snapshot.hasError) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: GlassContainer(
+                                borderRadius: 22,
+                                padding: const EdgeInsets.all(20),
+                                child: Text(
+                                  'Unable to load messages: ${snapshot.error}',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: headingColor),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+
+                        final messages = snapshot.data?.docs ?? [];
+                        if (messages.isEmpty) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: GlassContainer(
+                                borderRadius: 24,
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      widget.isGroup
+                                          ? Icons.groups_rounded
+                                          : Icons.forum_outlined,
+                                      size: 46,
+                                      color: widget.accentColor,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'Say hello to ${widget.peerName}!',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: headingColor,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Send text, @mentions, files, or live GPS location.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : const Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+
+                        return ListView.builder(
                           reverse: true,
                           padding: EdgeInsets.fromLTRB(
                             14,
-                            topPadding + 124,
+                            topPadding + 118,
                             14,
-                            8,
+                            10,
                           ),
-                          itemCount: _botMessages.length +
-                              (_isBotTyping ? 1 : 0),
+                          itemCount: messages.length,
                           itemBuilder: (context, index) {
-                            if (_isBotTyping && index == 0) {
-                              return TypingIndicatorBubble(
-                                label: '${widget.peerName} is thinking',
-                                accentColor: widget.accentColor,
-                              );
-                            }
-                            final msg =
-                                _botMessages[_isBotTyping ? index - 1 : index];
-                            return _AnimatedBubbleEntry(
-                              key: ValueKey(msg.id),
-                              isMe: msg.senderId == _currentUid,
-                              child: _GlassMessageBubble(
-                                text: msg.text,
-                                senderName: msg.senderName,
-                                timeLabel: msg.timeLabel,
-                                isMe: msg.senderId == _currentUid,
-                                showSender: false,
-                                accentColor: widget.accentColor,
-                                attachmentName: msg.attachmentName,
-                                attachmentSize: msg.attachmentSize,
-                                attachmentExt: msg.attachmentExt,
-                              ),
+                            final data = messages[index].data();
+                            final text = data['text'] as String? ?? '';
+                            final senderId = data['senderId'] as String? ?? '';
+                            final senderName =
+                                data['senderName'] as String? ?? 'User';
+                            final timestamp = data['timestamp'] as Timestamp?;
+                            final isMe = senderId == _currentUid;
+
+                            return _GlassMessageBubble(
+                              text: text,
+                              senderName: senderName,
+                              timeLabel: _formatTimestamp(timestamp),
+                              isMe: isMe,
+                              showSender: widget.isGroup && !isMe,
+                              isDark: isDark,
+                              accentColor: widget.accentColor,
+                              attachmentName: data['attachmentName'] as String?,
+                              attachmentSize: data['attachmentSize'] as String?,
+                              attachmentExt: data['attachmentExt'] as String?,
+                              latitude: (data['latitude'] as num?)?.toDouble(),
+                              longitude:
+                                  (data['longitude'] as num?)?.toDouble(),
+                              accuracyMeters:
+                                  (data['accuracyMeters'] as num?)?.toDouble(),
+                              isLiveLocation:
+                                  data['isLiveLocation'] as bool? ?? false,
                             );
                           },
-                        )
-                      : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                          stream: FirebaseFirestore.instance
-                              .collection(collectionPath)
-                              .doc(_chatRoomId)
-                              .collection('messages')
-                              .orderBy('timestamp', descending: true)
-                              .snapshots(),
-                          builder: (context, snapshot) {
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting) {
-                              return const Center(
-                                child: CircularProgressIndicator(),
-                              );
-                            }
-
-                            if (snapshot.hasError) {
-                              return Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: GlassContainer(
-                                    borderRadius: 22,
-                                    padding: const EdgeInsets.all(20),
-                                    child: Text(
-                                      'Unable to load messages: ${snapshot.error}',
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-
-                            final messages = snapshot.data?.docs ?? [];
-                            if (messages.isEmpty) {
-                              return Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: GlassContainer(
-                                    borderRadius: 26,
-                                    padding: const EdgeInsets.all(26),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          widget.isGroup
-                                              ? Icons.groups_rounded
-                                              : Icons.forum_outlined,
-                                          size: 52,
-                                          color: widget.accentColor,
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Text(
-                                          'Say hello to ${widget.peerName}!',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        const Text(
-                                          'Send messages, @mentions, or attach files.',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: Color(0xFF475569),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-
-                            return ListView.builder(
-                              reverse: true,
-                              padding: EdgeInsets.fromLTRB(
-                                14,
-                                topPadding + 124,
-                                14,
-                                12,
-                              ),
-                              itemCount: messages.length,
-                              itemBuilder: (context, index) {
-                                final doc = messages[index];
-                                final data = doc.data();
-                                final text = data['text'] as String? ?? '';
-                                final senderId =
-                                    data['senderId'] as String? ?? '';
-                                final senderName =
-                                    data['senderName'] as String? ?? 'User';
-                                final timestamp =
-                                    data['timestamp'] as Timestamp?;
-                                final isMe = senderId == _currentUid;
-
-                                return _AnimatedBubbleEntry(
-                                  key: ValueKey(doc.id),
-                                  isMe: isMe,
-                                  child: _GlassMessageBubble(
-                                    text: text,
-                                    senderName: senderName,
-                                    timeLabel: _formatTimestamp(timestamp),
-                                    isMe: isMe,
-                                    showSender: widget.isGroup && !isMe,
-                                    accentColor: widget.accentColor,
-                                    attachmentName:
-                                        data['attachmentName'] as String?,
-                                    attachmentSize:
-                                        data['attachmentSize'] as String?,
-                                    attachmentExt:
-                                        data['attachmentExt'] as String?,
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                ),
-                if (widget.isBot)
-                  SizedBox(
-                    height: 36,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      itemCount: _quickPrompts.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final prompt = _quickPrompts[index];
-                        return GestureDetector(
-                          onTap: () => _sendMessage(overrideText: prompt),
-                          child: GlassContainer(
-                            borderRadius: 999,
-                            blurSigma: 14,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            child: Text(
-                              prompt,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: widget.accentColor,
-                              ),
-                            ),
-                          ),
                         );
                       },
                     ),
-                  ),
-                _GlassMessageInputBar(
-                  controller: _messageController,
-                  isSending: _isSending,
-                  onSend: () => _sendMessage(),
-                  onAttach: _pickAndSendAttachment,
-                  onMention: _insertMention,
-                ),
-              ],
             ),
 
-            Positioned(
-              top: topPadding + 6,
-              left: 12,
-              right: 12,
-              child: Column(
-                children: [
-                  DynamicIslandBanner(
-                    notification: _islandNotification,
-                    onDismiss: () {
-                      if (mounted) {
-                        setState(() => _islandNotification = null);
-                      }
-                    },
+            // Visible GPS error banner (never mocks coordinates)
+            if (_locationError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
                   ),
-                  const SizedBox(height: 8),
-                  GlassContainer(
-                    borderRadius: 24,
-                    blurSigma: 26,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        if (!widget.embedded)
-                          IconButton(
-                            tooltip: 'Back',
-                            icon: const Icon(
-                              Icons.arrow_back_ios_new_rounded,
-                              size: 19,
-                              color: Color(0xFF1E1B4B),
-                            ),
-                            onPressed: () => Navigator.of(context).pop(),
-                          )
-                        else
-                          const SizedBox(width: 8),
-                        Container(
-                          width: 38,
-                          height: 38,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                widget.accentColor,
-                                widget.accentColor.withValues(alpha: 0.65),
-                              ],
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.85),
-                              width: 1.3,
-                            ),
-                          ),
-                          child: Text(
-                            UsersScreen.getInitials(widget.peerName),
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.peerName,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1E1B4B),
-                                ),
-                              ),
-                              _buildSubtitle(),
-                            ],
-                          ),
-                        ),
-                        if (widget.isBot)
-                          Container(
-                            margin: const EdgeInsets.only(right: 8),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: widget.accentColor.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              'SMART AI',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: widget.accentColor,
-                              ),
-                            ),
-                          ),
-                      ],
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444).withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.50),
                     ),
                   ),
-                ],
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.location_off_rounded,
+                        size: 16,
+                        color: Color(0xFFEF4444),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _locationError!,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF991B1B),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 16),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () => setState(() => _locationError = null),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+
+            // Active live location indicator pill
+            if (_isSharingLiveLocation && _lastLivePosition != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                child: GlassContainer(
+                  borderRadius: 999,
+                  blurSigma: 16,
+                  borderColor: const Color(0xFF10B981).withValues(alpha: 0.55),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.my_location_rounded,
+                        size: 15,
+                        color: Color(0xFF10B981),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Sharing live: ${ChatScreen.formatCoordinates(_lastLivePosition!.latitude, _lastLivePosition!.longitude)}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: headingColor,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: _toggleLiveLocationSharing,
+                        child: const Text(
+                          'Stop',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFEF4444),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            if (widget.isBot)
+              SizedBox(
+                height: 34,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  itemCount: _quickPrompts.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (context, index) {
+                    final prompt = _quickPrompts[index];
+                    return GestureDetector(
+                      onTap: () => _sendMessage(overrideText: prompt),
+                      child: GlassContainer(
+                        borderRadius: 999,
+                        blurSigma: 14,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
+                        ),
+                        child: Text(
+                          prompt,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? const Color(0xFFA5B4FC)
+                                : widget.accentColor,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+            _GlassMessageInputBar(
+              controller: _messageController,
+              isSending: _isSending,
+              isDark: isDark,
+              isSharingLiveLocation: _isSharingLiveLocation,
+              onSend: () => _sendMessage(),
+              onAttach: _pickAndSendAttachment,
+              onMention: _insertMention,
+              onShareLocation: _toggleLiveLocationSharing,
             ),
           ],
-        );
+        ),
+
+        Positioned(
+          top: topPadding + 4,
+          left: 10,
+          right: 10,
+          child: Column(
+            children: [
+              DynamicIslandBanner(
+                notification: _islandNotification,
+                onDismiss: () {
+                  if (mounted) setState(() => _islandNotification = null);
+                },
+              ),
+              const SizedBox(height: 6),
+              GlassContainer(
+                borderRadius: 22,
+                blurSigma: 24,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                child: Row(
+                  children: [
+                    if (!widget.embedded)
+                      IconButton(
+                        tooltip: 'Back',
+                        icon: Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 18,
+                          color: headingColor,
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                      )
+                    else
+                      const SizedBox(width: 6),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: widget.accentColor.withValues(alpha: 0.90),
+                      ),
+                      child: Text(
+                        UsersScreen.getInitials(widget.peerName),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.peerName,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: headingColor,
+                            ),
+                          ),
+                          _buildSubtitle(isDark),
+                        ],
+                      ),
+                    ),
+                    if (widget.isBot)
+                      Container(
+                        margin: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: widget.accentColor.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'SMART AI',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : widget.accentColor,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
 
     if (widget.embedded) return content;
 
     return Scaffold(
       extendBodyBehindAppBar: true,
       body: GlassBackground(child: content),
-    );
-  }
-}
-
-class _AnimatedBubbleEntry extends StatelessWidget {
-  const _AnimatedBubbleEntry({
-    super.key,
-    required this.isMe,
-    required this.child,
-  });
-
-  final bool isMe;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutBack,
-      builder: (context, t, inner) {
-        final clamped = t.clamp(0.0, 1.0);
-        return Opacity(
-          opacity: clamped,
-          child: Transform.translate(
-            offset: Offset((isMe ? 18 : -18) * (1 - clamped), 10 * (1 - clamped)),
-            child: Transform.scale(
-              scale: 0.94 + (0.06 * t),
-              alignment: isMe ? Alignment.bottomRight : Alignment.bottomLeft,
-              child: inner,
-            ),
-          ),
-        );
-      },
-      child: child,
     );
   }
 }
@@ -698,10 +895,15 @@ class _GlassMessageBubble extends StatelessWidget {
     required this.timeLabel,
     required this.isMe,
     required this.showSender,
+    required this.isDark,
     required this.accentColor,
     this.attachmentName,
     this.attachmentSize,
     this.attachmentExt,
+    this.latitude,
+    this.longitude,
+    this.accuracyMeters,
+    this.isLiveLocation = false,
   });
 
   final String text;
@@ -709,13 +911,17 @@ class _GlassMessageBubble extends StatelessWidget {
   final String timeLabel;
   final bool isMe;
   final bool showSender;
+  final bool isDark;
   final Color accentColor;
   final String? attachmentName;
   final String? attachmentSize;
   final String? attachmentExt;
+  final double? latitude;
+  final double? longitude;
+  final double? accuracyMeters;
+  final bool isLiveLocation;
 
   TextSpan _buildRichMessage(Color baseColor) {
-    // Highlights **bold**, `code`, and @mentions cleanly like ChatGPT/Gemini.
     final regex = RegExp(r'(\*\*[^*]+\*\*|`[^`]+`|@[a-zA-Z0-9._]+)');
     final parts = <InlineSpan>[];
     int cursor = 0;
@@ -738,11 +944,11 @@ class _GlassMessageBubble extends StatelessWidget {
             text: token.substring(1, token.length - 1),
             style: TextStyle(
               fontFamily: 'monospace',
-              fontSize: 13,
-              backgroundColor: isMe
-                  ? Colors.white.withValues(alpha: 0.18)
+              fontSize: 12.5,
+              backgroundColor: isMe || isDark
+                  ? Colors.white.withValues(alpha: 0.16)
                   : const Color(0xFFE0E7FF),
-              color: isMe ? Colors.white : const Color(0xFF312E81),
+              color: isMe || isDark ? Colors.white : const Color(0xFF312E81),
             ),
           ),
         );
@@ -752,70 +958,52 @@ class _GlassMessageBubble extends StatelessWidget {
             text: token,
             style: TextStyle(
               fontWeight: FontWeight.w800,
-              color: isMe ? const Color(0xFFA5F3FC) : const Color(0xFFDB2777),
+              color: isMe ? const Color(0xFFA5F3FC) : const Color(0xFFEC4899),
             ),
           ),
         );
       }
       cursor = match.end;
     }
-
-    if (cursor < text.length) {
-      parts.add(TextSpan(text: text.substring(cursor)));
-    }
+    if (cursor < text.length) parts.add(TextSpan(text: text.substring(cursor)));
 
     return TextSpan(
-      style: TextStyle(color: baseColor, fontSize: 14.5, height: 1.35),
+      style: TextStyle(color: baseColor, fontSize: 14, height: 1.34),
       children: parts,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final textColor = isMe ? Colors.white : const Color(0xFF0F172A);
-    final timeColor = isMe
-        ? Colors.white.withValues(alpha: 0.78)
+    final textColor = (isMe || isDark) ? Colors.white : const Color(0xFF0F172A);
+    final timeColor = (isMe || isDark)
+        ? Colors.white.withValues(alpha: 0.72)
         : const Color(0xFF475569);
 
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.80,
+          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
         ),
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4),
           child: GlassContainer(
-            borderRadius: 20,
+            borderRadius: 18,
             blurSigma: 18,
-            borderWidth: 1.1,
             borderColor: isMe
-                ? Colors.white.withValues(alpha: 0.42)
-                : accentColor.withValues(alpha: 0.28),
+                ? Colors.white.withValues(alpha: 0.34)
+                : (isDark
+                      ? Colors.white.withValues(alpha: 0.16)
+                      : accentColor.withValues(alpha: 0.24)),
             gradient: isMe
                 ? const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xDD4F46E5), Color(0xD67C3AED)],
+                    colors: [Color(0xDD4F46E5), Color(0xD47C3AED)],
                   )
-                : LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.82),
-                      Colors.white.withValues(alpha: 0.52),
-                    ],
-                  ),
-            boxShadow: [
-              BoxShadow(
-                color: isMe
-                    ? const Color(0xFF4F46E5).withValues(alpha: 0.20)
-                    : const Color(0xFF312E81).withValues(alpha: 0.06),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                : null,
+            padding: const EdgeInsets.fromLTRB(13, 9, 13, 7),
             child: Column(
               crossAxisAlignment: isMe
                   ? CrossAxisAlignment.end
@@ -834,6 +1022,57 @@ class _GlassMessageBubble extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (latitude != null && longitude != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: isMe
+                          ? Colors.white.withValues(alpha: 0.16)
+                          : const Color(0xFF10B981).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isLiveLocation
+                              ? Icons.my_location_rounded
+                              : Icons.location_on_rounded,
+                          size: 22,
+                          color: isMe
+                              ? const Color(0xFFA7F3D0)
+                              : const Color(0xFF10B981),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isLiveLocation
+                                    ? 'Live GPS Location'
+                                    : 'Location Pin',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: textColor,
+                                ),
+                              ),
+                              Text(
+                                '${ChatScreen.formatCoordinates(latitude!, longitude!)} (±${accuracyMeters?.toStringAsFixed(0) ?? '0'}m)',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontFamily: 'monospace',
+                                  color: timeColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (attachmentName != null)
                   Container(
                     margin: const EdgeInsets.only(bottom: 6),
@@ -841,7 +1080,9 @@ class _GlassMessageBubble extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: isMe
                           ? Colors.white.withValues(alpha: 0.16)
-                          : const Color(0xFFEEF2FF),
+                          : (isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : const Color(0xFFEEF2FF)),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
@@ -849,8 +1090,10 @@ class _GlassMessageBubble extends StatelessWidget {
                       children: [
                         Icon(
                           Icons.insert_drive_file_rounded,
-                          size: 22,
-                          color: isMe ? Colors.white : const Color(0xFF4F46E5),
+                          size: 20,
+                          color: isMe || isDark
+                              ? Colors.white
+                              : const Color(0xFF4F46E5),
                         ),
                         const SizedBox(width: 8),
                         Flexible(
@@ -861,7 +1104,7 @@ class _GlassMessageBubble extends StatelessWidget {
                                 attachmentName!,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: textColor,
                                 ),
@@ -869,7 +1112,7 @@ class _GlassMessageBubble extends StatelessWidget {
                               Text(
                                 '${attachmentExt ?? 'FILE'} • ${attachmentSize ?? ''}',
                                 style: TextStyle(
-                                  fontSize: 10.5,
+                                  fontSize: 10,
                                   color: timeColor,
                                 ),
                               ),
@@ -880,10 +1123,10 @@ class _GlassMessageBubble extends StatelessWidget {
                     ),
                   ),
                 Text.rich(_buildRichMessage(textColor)),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   timeLabel,
-                  style: TextStyle(color: timeColor, fontSize: 10.5),
+                  style: TextStyle(color: timeColor, fontSize: 10),
                 ),
               ],
             ),
@@ -898,16 +1141,22 @@ class _GlassMessageInputBar extends StatelessWidget {
   const _GlassMessageInputBar({
     required this.controller,
     required this.isSending,
+    required this.isDark,
+    required this.isSharingLiveLocation,
     required this.onSend,
     required this.onAttach,
     required this.onMention,
+    required this.onShareLocation,
   });
 
   final TextEditingController controller;
   final bool isSending;
+  final bool isDark;
+  final bool isSharingLiveLocation;
   final VoidCallback onSend;
   final VoidCallback onAttach;
   final VoidCallback onMention;
+  final VoidCallback onShareLocation;
 
   @override
   Widget build(BuildContext context) {
@@ -916,26 +1165,41 @@ class _GlassMessageInputBar extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
         child: GlassContainer(
-          borderRadius: 32,
-          blurSigma: 26,
-          padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
+          borderRadius: 30,
+          blurSigma: 24,
+          padding: const EdgeInsets.fromLTRB(4, 4, 5, 4),
           child: Row(
             children: [
               IconButton(
                 tooltip: 'Attach file',
                 icon: const Icon(
                   Icons.attach_file_rounded,
-                  color: Color(0xFF4F46E5),
-                  size: 21,
+                  color: Color(0xFF6366F1),
+                  size: 20,
                 ),
                 onPressed: onAttach,
+              ),
+              IconButton(
+                tooltip: isSharingLiveLocation
+                    ? 'Stop live location'
+                    : 'Share live location',
+                icon: Icon(
+                  isSharingLiveLocation
+                      ? Icons.my_location_rounded
+                      : Icons.location_on_outlined,
+                  color: isSharingLiveLocation
+                      ? const Color(0xFF10B981)
+                      : const Color(0xFF06B6D4),
+                  size: 20,
+                ),
+                onPressed: onShareLocation,
               ),
               IconButton(
                 tooltip: 'Mention user',
                 icon: const Icon(
                   Icons.alternate_email_rounded,
                   color: Color(0xFFEC4899),
-                  size: 20,
+                  size: 19,
                 ),
                 onPressed: onMention,
               ),
@@ -947,12 +1211,21 @@ class _GlassMessageInputBar extends StatelessWidget {
                   onSubmitted: (_) => onSend(),
                   minLines: 1,
                   maxLines: 4,
-                  decoration: const InputDecoration(
-                    hintText: 'Ask AI, @mention or type...',
+                  style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    fontSize: 13.5,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Ask AI or message...',
+                    hintStyle: TextStyle(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.45)
+                          : const Color(0xFF64748B),
+                    ),
                     filled: false,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 10,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 8,
                     ),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -962,20 +1235,11 @@ class _GlassMessageInputBar extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               DecoratedBox(
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF4F46E5), Color(0xFFEC4899)],
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF4F46E5), Color(0xFF06B6D4)],
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF4F46E5).withValues(alpha: 0.35),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
                 ),
                 child: IconButton(
                   onPressed: isSending ? null : onSend,
@@ -992,7 +1256,7 @@ class _GlassMessageInputBar extends StatelessWidget {
                       : const Icon(
                           Icons.send_rounded,
                           color: Colors.white,
-                          size: 20,
+                          size: 19,
                         ),
                 ),
               ),
